@@ -1,0 +1,11 @@
+/* Minimalny styl – właściwy wygląd zostanie dodany później. */
+body { font-family: sans-serif; margin: 20px; }
+#header { margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid #ccc; }
+.error { color: #b00020; }
+.success { color: #106b21; }
+.info { color: #555; }
+table { border-collapse: collapse; }
+th, td { border: 1px solid #ccc; padding: 4px 8px; text-align: left; }
+form label { display: block; margin: 6px 0; }
+fieldset { margin-bottom: 16px; }
+.otp { font-family: monospace; font-size: 1.3em; background: #ffd; padding: 2px 6px; }

@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panel administratora</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <div id="header"></div>
+  <h1>Panel administratora</h1>
+  <p id="readonlyInfo" class="info" hidden>Tryb tylko do odczytu.</p>
+
+  <h2>Użytkownicy</h2>
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Login</th><th>Imię i nazwisko</th><th>Rola</th><th>Status</th><th>Hasło zmienione</th><th class="manage">Akcje</th></tr>
+    </thead>
+    <tbody id="users"></tbody>
+  </table>
+
+  <div id="otpBox" hidden>
+    <p>Hasło jednorazowe dla <b id="otpLogin"></b>: <span class="otp" id="otpValue"></span>
+      (ważne do <span id="otpExpires"></span>). Przekaż je użytkownikowi – nie będzie wyświetlone ponownie.</p>
+  </div>
+  <p id="userMsg" class="error"></p>
+
+  <fieldset class="manage">
+    <legend id="userFormTitle">Dodaj użytkownika</legend>
+    <form id="userForm">
+      <input type="hidden" name="id">
+      <label>Login <input name="login" required></label>
+      <label>Imię i nazwisko <input name="fullName" required></label>
+      <label>Rola <select name="roleId" id="roleSelect"></select></label>
+      <button type="submit">Zapisz</button>
+      <button type="button" id="cancelEdit" hidden>Anuluj edycję</button>
+    </form>
+  </fieldset>
+
+  <h2>Ustawienia bezpieczeństwa</h2>
+  <form id="settingsForm">
+    <fieldset id="settingsFields">
+      <label>Minimalna długość hasła <input name="minPasswordLength" type="number" min="8" max="128" required></label>
+      <label><input name="dateRuleEnabled" type="checkbox">
+        Polityka z wariantu 9: hasło nie może być datą ani zawierać roku z zakresu 1950–2030</label>
+      <label>Ważność hasła (dni, 0 = bez wygasania) <input name="passwordMaxAgeDays" type="number" min="0" max="3650" required></label>
+      <label>Czas bezczynności sesji (minuty) <input name="sessionTimeoutMinutes" type="number" min="1" max="1440" required></label>
+      <button type="submit" class="manageSettings">Zapisz ustawienia</button>
+    </fieldset>
+  </form>
+  <ul id="settingsMsg"></ul>
+
+  <script src="/assets/common.js"></script>
+  <script>
+    let me, users = [], roles = [];
+    const canManageUsers = () => me.permissions.includes('users.manage');
+
+    async function loadUsers() {
+      users = (await api('GET', '/api/users')).data;
+      document.getElementById('users').innerHTML = users.map((u) => {
+        let status = u.isBlocked ? 'zablokowany' : 'aktywny';
+        if (u.otpExpiresAt) status += `, hasło jednorazowe do ${fmtDate(u.otpExpiresAt)}`;
+        else if (u.mustChangePassword) status += ', wymagana zmiana hasła';
+        const actions = canManageUsers() ? `
+          <button onclick="editUser(${u.id})">Edytuj</button>
+          <button onclick="resetPassword(${u.id})">Reset hasła</button>
+          ${u.isSystem ? '' : `
+            <button onclick="toggleBlock(${u.id}, ${!u.isBlocked})">${u.isBlocked ? 'Odblokuj' : 'Zablokuj'}</button>
+            <button onclick="deleteUser(${u.id})">Usuń</button>`}` : '';
+        return `<tr>
+          <td>${u.id}</td><td>${esc(u.login)}</td><td>${esc(u.fullName)}</td><td>${esc(u.role)}</td>
+          <td>${status}</td><td>${fmtDate(u.passwordChangedAt)}</td>
+          <td class="manage">${actions}</td></tr>`;
+      }).join('');
+      applyPermissions();
+    }
+
+    async function loadRoles() {
+      roles = (await api('GET', '/api/roles')).data;
+      document.getElementById('roleSelect').innerHTML = roles.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
+    }
+
+    async function loadSettings() {
+      const { ok, data: s } = await api('GET', '/api/settings');
+      if (!ok) return;
+      const f = document.getElementById('settingsForm');
+      f.minPasswordLength.value = s.minPasswordLength;
+      f.dateRuleEnabled.checked = s.dateRuleEnabled;
+      f.passwordMaxAgeDays.value = s.passwordMaxAgeDays;
+      f.sessionTimeoutMinutes.value = s.sessionTimeoutMinutes;
+    }
+
+    function applyPermissions() {
+      document.querySelectorAll('.manage').forEach((el) => (el.hidden = !canManageUsers()));
+      const canManageSettings = me.permissions.includes('settings.manage');
+      document.getElementById('settingsFields').disabled = !canManageSettings;
+      document.getElementById('readonlyInfo').hidden = canManageUsers() && canManageSettings;
+    }
+
+    function showOtp(login, data) {
+      document.getElementById('otpBox').hidden = false;
+      document.getElementById('otpLogin').textContent = login;
+      document.getElementById('otpValue').textContent = data.oneTimePassword;
+      document.getElementById('otpExpires').textContent = fmtDate(data.expiresAt);
+    }
+
+    function setMsg(text) { document.getElementById('userMsg').textContent = text || ''; }
+
+    function resetForm() {
+      const f = document.getElementById('userForm');
+      f.reset();
+      f.id.value = '';
+      f.login.disabled = false;
+      f.roleId.disabled = false;
+      document.getElementById('userFormTitle').textContent = 'Dodaj użytkownika';
+      document.getElementById('cancelEdit').hidden = true;
+    }
+
+    function editUser(id) {
+      const u = users.find((x) => x.id === id);
+      const f = document.getElementById('userForm');
+      f.id.value = u.id;
+      f.login.value = u.login;
+      f.login.disabled = true;
+      f.fullName.value = u.fullName;
+      f.roleId.value = u.roleId;
+      f.roleId.disabled = !!u.isSystem;
+      document.getElementById('userFormTitle').textContent = `Edytuj użytkownika ${u.login}`;
+      document.getElementById('cancelEdit').hidden = false;
+    }
+
+    async function resetPassword(id) {
+      const u = users.find((x) => x.id === id);
+      if (!confirm(`Nadać nowe hasło jednorazowe użytkownikowi ${u.login}?`)) return;
+      const { ok, data } = await api('POST', `/api/users/${id}/reset-password`);
+      if (!ok) return setMsg(data.error);
+      setMsg();
+      showOtp(u.login, data);
+      loadUsers();
+    }
+
+    async function toggleBlock(id, blocked) {
+      const { ok, data } = await api('POST', `/api/users/${id}/block`, { blocked });
+      setMsg(ok ? '' : data.error);
+      loadUsers();
+    }
+
+    async function deleteUser(id) {
+      const u = users.find((x) => x.id === id);
+      if (!confirm(`Usunąć użytkownika ${u.login}?`)) return;
+      const { ok, data } = await api('DELETE', `/api/users/${id}`);
+      setMsg(ok ? '' : data.error);
+      loadUsers();
+    }
+
+    document.getElementById('cancelEdit').onclick = resetForm;
+
+    document.getElementById('userForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const body = { fullName: f.fullName.value, roleId: Number(f.roleId.value) };
+      let res;
+      if (f.id.value) {
+        res = await api('PUT', `/api/users/${f.id.value}`, body);
+      } else {
+        res = await api('POST', '/api/users', { ...body, login: f.login.value });
+        if (res.ok) showOtp(f.login.value, res.data);
+      }
+      if (!res.ok) return setMsg(res.data.error);
+      setMsg();
+      resetForm();
+      loadUsers();
+    };
+
+    document.getElementById('settingsForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const { ok, data } = await api('PUT', '/api/settings', {
+        minPasswordLength: Number(f.minPasswordLength.value),
+        dateRuleEnabled: f.dateRuleEnabled.checked,
+        passwordMaxAgeDays: Number(f.passwordMaxAgeDays.value),
+        sessionTimeoutMinutes: Number(f.sessionTimeoutMinutes.value),
+      });
+      const msg = document.getElementById('settingsMsg');
+      msg.className = ok ? 'success' : 'error';
+      msg.innerHTML = ok ? '<li>Zapisano ustawienia.</li>' : (data.errors || [data.error]).map((m) => `<li>${esc(m)}</li>`).join('');
+      if (ok) sessionTimeoutMs = Number(f.sessionTimeoutMinutes.value) * 60 * 1000;
+    };
+
+    initPage().then(async (m) => {
+      me = m;
+      await loadRoles();
+      await loadUsers();
+      await loadSettings();
+    });
+  </script>
+</body>
+</html>

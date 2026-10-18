@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Start</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <div id="header"></div>
+  <h1>Strona główna</h1>
+  <p id="welcome"></p>
+  <p>Uprawnienia Twojej roli:</p>
+  <ul id="perms"></ul>
+
+  <script src="/assets/common.js"></script>
+  <script>
+    initPage().then((me) => {
+      document.getElementById('welcome').textContent = `Witaj, ${me.fullName}. Rola: ${me.role}.`;
+      document.getElementById('perms').innerHTML = me.permissions.map((p) => `<li>${esc(p)}</li>`).join('');
+    });
+  </script>
+</body>
+</html>

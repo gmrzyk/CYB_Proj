@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dokumenty</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <div id="header"></div>
+  <h1>Dokumenty</h1>
+  <table>
+    <thead><tr><th>Tytuł</th><th>Treść</th><th>Autor</th><th>Zmieniono</th><th class="write">Akcje</th></tr></thead>
+    <tbody id="docs"></tbody>
+  </table>
+  <p id="msg" class="error"></p>
+
+  <fieldset class="write">
+    <legend id="formTitle">Nowy dokument</legend>
+    <form id="docForm">
+      <input type="hidden" name="id">
+      <label>Tytuł <input name="title" required></label>
+      <label>Treść <textarea name="content" rows="4" cols="60"></textarea></label>
+      <button type="submit">Zapisz</button>
+      <button type="button" id="cancelEdit" hidden>Anuluj edycję</button>
+    </form>
+  </fieldset>
+
+  <script src="/assets/common.js"></script>
+  <script>
+    let me, docs = [];
+    const canWrite = () => me.permissions.includes('documents.write');
+
+    async function loadDocs() {
+      docs = (await api('GET', '/api/documents')).data;
+      document.getElementById('docs').innerHTML = docs.map((d) => `<tr>
+        <td>${esc(d.title)}</td><td>${esc(d.content)}</td><td>${esc(d.author || '–')}</td><td>${fmtDate(d.updatedAt)}</td>
+        <td class="write"><button onclick="editDoc(${d.id})">Edytuj</button> <button onclick="deleteDoc(${d.id})">Usuń</button></td>
+      </tr>`).join('');
+      document.querySelectorAll('.write').forEach((el) => (el.hidden = !canWrite()));
+    }
+
+    function resetForm() {
+      const f = document.getElementById('docForm');
+      f.reset();
+      f.id.value = '';
+      document.getElementById('formTitle').textContent = 'Nowy dokument';
+      document.getElementById('cancelEdit').hidden = true;
+    }
+
+    function editDoc(id) {
+      const d = docs.find((x) => x.id === id);
+      const f = document.getElementById('docForm');
+      f.id.value = d.id;
+      f.title.value = d.title;
+      f.content.value = d.content;
+      document.getElementById('formTitle').textContent = 'Edycja dokumentu';
+      document.getElementById('cancelEdit').hidden = false;
+    }
+
+    async function deleteDoc(id) {
+      if (!confirm('Usunąć dokument?')) return;
+      const { ok, data } = await api('DELETE', `/api/documents/${id}`);
+      document.getElementById('msg').textContent = ok ? '' : data.error;
+      loadDocs();
+    }
+
+    document.getElementById('cancelEdit').onclick = resetForm;
+    document.getElementById('docForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const body = { title: f.title.value, content: f.content.value };
+      const { ok, data } = f.id.value
+        ? await api('PUT', `/api/documents/${f.id.value}`, body)
+        : await api('POST', '/api/documents', body);
+      document.getElementById('msg').textContent = ok ? '' : data.error;
+      if (ok) { resetForm(); loadDocs(); }
+    };
+
+    initPage().then((m) => { me = m; loadDocs(); });
+  </script>
+</body>
+</html>

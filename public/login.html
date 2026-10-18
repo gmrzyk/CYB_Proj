@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Logowanie</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <h1>Logowanie</h1>
+  <p id="expired" class="info" hidden>Sesja wygasła z powodu bezczynności. Zaloguj się ponownie.</p>
+  <form id="loginForm">
+    <label>Login <input name="login" autocomplete="username" required></label>
+    <label>Hasło <input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit">Zaloguj</button>
+  </form>
+  <p id="msg" class="error"></p>
+
+  <script src="/assets/common.js"></script>
+  <script>
+    if (new URLSearchParams(location.search).has('expired')) {
+      document.getElementById('expired').hidden = false;
+    }
+    document.getElementById('loginForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const { ok, data } = await api('POST', '/api/login', { login: f.login.value, password: f.password.value });
+      if (!ok) {
+        document.getElementById('msg').textContent = data.error;
+        f.password.value = '';
+        return;
+      }
+      location.href = data.mustChangePassword ? '/change-password' : '/dashboard';
+    };
+  </script>
+</body>
+</html>
