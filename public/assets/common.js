@@ -34,18 +34,26 @@ async function initPage() {
   sessionTimeoutMs = me.sessionTimeoutMinutes * 60 * 1000;
   startIdleWatch();
 
-  const header = document.getElementById('header');
-  if (header) {
-    const links = [['/dashboard', 'Start']];
-    if (me.permissions.includes('documents.read')) links.push(['/documents', 'Dokumenty']);
-    if (me.permissions.includes('users.view')) links.push(['/admin', 'Panel administratora']);
-    links.push(['/change-password', 'Zmień hasło']);
-    header.innerHTML =
-      links.map(([href, label]) => `<a href="${href}">${label}</a>`).join(' | ') +
-      ` | Zalogowano: <b>${esc(me.login)}</b> (${esc(me.role)}) <button id="logoutBtn">Wyloguj</button>`;
-    document.getElementById('logoutBtn').onclick = logout;
-  }
+  const links = [['/dashboard', 'Start']];
+  if (me.permissions.includes('documents.read')) links.push(['/documents', 'Dokumenty']);
+  if (me.permissions.includes('users.view')) links.push(['/admin', 'Administracja']);
+  links.push(['/change-password', 'Zmiana hasła']);
+  renderHeader(me, links);
   return me;
+}
+
+function renderHeader(me, links) {
+  const header = document.getElementById('header');
+  if (!header) return;
+  header.className = 'topbar';
+  header.innerHTML =
+    `<a class="brand" href="/dashboard">CYB<span>/</span>01</a>` +
+    `<nav>${links
+      .map(([href, label]) => `<a href="${href}"${location.pathname === href ? ' class="active"' : ''}>${label}</a>`)
+      .join('')}</nav>` +
+    `<div class="who"><span><b>${esc(me.login)}</b> · ${esc(me.role)}</span>` +
+    `<button class="ghost" id="logoutBtn">Wyloguj</button></div>`;
+  document.getElementById('logoutBtn').onclick = logout;
 }
 
 // Po przekroczeniu czasu bezczynności pytamy serwer – ten unieważnia sesję i zwraca 401.

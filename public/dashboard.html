@@ -7,17 +7,30 @@
   <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
-  <div id="header"></div>
-  <h1>Strona główna</h1>
-  <p id="welcome"></p>
-  <p>Uprawnienia Twojej roli:</p>
-  <ul id="perms"></ul>
+  <header id="header"></header>
+  <main>
+    <p class="eyebrow">Start</p>
+    <h1 id="welcome"></h1>
+
+    <h2>Konto</h2>
+    <dl class="facts">
+      <dt>Login</dt><dd id="fLogin" class="mono"></dd>
+      <dt>Rola</dt><dd id="fRole"></dd>
+      <dt>Sesja</dt><dd id="fSession"></dd>
+    </dl>
+
+    <h2>Uprawnienia roli</h2>
+    <div id="perms" class="perm-list"></div>
+  </main>
 
   <script src="/assets/common.js"></script>
   <script>
     initPage().then((me) => {
-      document.getElementById('welcome').textContent = `Witaj, ${me.fullName}. Rola: ${me.role}.`;
-      document.getElementById('perms').innerHTML = me.permissions.map((p) => `<li>${esc(p)}</li>`).join('');
+      document.getElementById('welcome').textContent = `Witaj, ${me.fullName}.`;
+      document.getElementById('fLogin').textContent = me.login;
+      document.getElementById('fRole').textContent = me.role;
+      document.getElementById('fSession').textContent = `wygasa po ${me.sessionTimeoutMinutes} min bezczynności`;
+      document.getElementById('perms').innerHTML = me.permissions.map((p) => `<span class="tag">${esc(p)}</span>`).join('');
     });
   </script>
 </body>

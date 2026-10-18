@@ -7,14 +7,17 @@
   <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
-  <h1>Logowanie</h1>
-  <p id="expired" class="info" hidden>Sesja wygasła z powodu bezczynności. Zaloguj się ponownie.</p>
-  <form id="loginForm">
-    <label>Login <input name="login" autocomplete="username" required></label>
-    <label>Hasło <input name="password" type="password" autocomplete="current-password" required></label>
-    <button type="submit">Zaloguj</button>
-  </form>
-  <p id="msg" class="error"></p>
+  <main class="narrow">
+    <p class="eyebrow">CYB/01 · Moduł 1</p>
+    <h1>Logowanie</h1>
+    <p id="expired" class="info" hidden>Sesja wygasła z powodu bezczynności. Zaloguj się ponownie.</p>
+    <form id="loginForm">
+      <label>Login <input name="login" autocomplete="username" required autofocus></label>
+      <label>Hasło <input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit" class="primary">Zaloguj</button>
+    </form>
+    <p id="msg" class="error"></p>
+  </main>
 
   <script src="/assets/common.js"></script>
   <script>

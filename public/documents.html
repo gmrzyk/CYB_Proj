@@ -7,24 +7,30 @@
   <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
-  <div id="header"></div>
-  <h1>Dokumenty</h1>
-  <table>
-    <thead><tr><th>Tytuł</th><th>Treść</th><th>Autor</th><th>Zmieniono</th><th class="write">Akcje</th></tr></thead>
-    <tbody id="docs"></tbody>
-  </table>
-  <p id="msg" class="error"></p>
+  <header id="header"></header>
+  <main>
+    <p class="eyebrow">Zasoby</p>
+    <h1>Dokumenty</h1>
 
-  <fieldset class="write">
-    <legend id="formTitle">Nowy dokument</legend>
-    <form id="docForm">
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Tytuł</th><th>Treść</th><th>Autor</th><th>Zmieniono</th><th class="write">Akcje</th></tr></thead>
+        <tbody id="docs"></tbody>
+      </table>
+    </div>
+    <p id="msg" class="error"></p>
+
+    <form id="docForm" class="panel write" style="margin-top: 40px; max-width: 640px">
+      <p class="panel-title" id="formTitle">Nowy dokument</p>
       <input type="hidden" name="id">
       <label>Tytuł <input name="title" required></label>
-      <label>Treść <textarea name="content" rows="4" cols="60"></textarea></label>
-      <button type="submit">Zapisz</button>
-      <button type="button" id="cancelEdit" hidden>Anuluj edycję</button>
+      <label>Treść <textarea name="content" rows="5"></textarea></label>
+      <div class="actions">
+        <button type="submit" class="primary">Zapisz</button>
+        <button type="button" id="cancelEdit" class="ghost" hidden>Anuluj edycję</button>
+      </div>
     </form>
-  </fieldset>
+  </main>
 
   <script src="/assets/common.js"></script>
   <script>
@@ -34,8 +40,10 @@
     async function loadDocs() {
       docs = (await api('GET', '/api/documents')).data;
       document.getElementById('docs').innerHTML = docs.map((d) => `<tr>
-        <td>${esc(d.title)}</td><td>${esc(d.content)}</td><td>${esc(d.author || '–')}</td><td>${fmtDate(d.updatedAt)}</td>
-        <td class="write"><button onclick="editDoc(${d.id})">Edytuj</button> <button onclick="deleteDoc(${d.id})">Usuń</button></td>
+        <td><b>${esc(d.title)}</b></td><td>${esc(d.content)}</td><td class="mono muted">${esc(d.author || '–')}</td>
+        <td class="mono muted">${fmtDate(d.updatedAt)}</td>
+        <td class="write"><div class="row-actions"><button onclick="editDoc(${d.id})">Edytuj</button>
+          <button class="danger" onclick="deleteDoc(${d.id})">Usuń</button></div></td>
       </tr>`).join('');
       document.querySelectorAll('.write').forEach((el) => (el.hidden = !canWrite()));
     }
@@ -56,6 +64,7 @@
       f.content.value = d.content;
       document.getElementById('formTitle').textContent = 'Edycja dokumentu';
       document.getElementById('cancelEdit').hidden = false;
+      f.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
     async function deleteDoc(id) {

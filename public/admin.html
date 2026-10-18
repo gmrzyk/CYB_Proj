@@ -7,69 +7,81 @@
   <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
-  <div id="header"></div>
-  <h1>Panel administratora</h1>
-  <p id="readonlyInfo" class="info" hidden>Tryb tylko do odczytu.</p>
+  <header id="header"></header>
+  <main>
+    <p class="eyebrow">Administracja</p>
+    <h1>Panel administratora</h1>
+    <p id="readonlyInfo" class="info" hidden>Tryb tylko do odczytu – Twoja rola nie może wprowadzać zmian.</p>
 
-  <h2>Użytkownicy</h2>
-  <table>
-    <thead>
-      <tr><th>ID</th><th>Login</th><th>Imię i nazwisko</th><th>Rola</th><th>Status</th><th>Hasło zmienione</th><th class="manage">Akcje</th></tr>
-    </thead>
-    <tbody id="users"></tbody>
-  </table>
+    <h2>Użytkownicy</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Login</th><th>Imię i nazwisko</th><th>Rola</th><th>Status</th><th>Hasło zmienione</th><th class="manage">Akcje</th></tr>
+        </thead>
+        <tbody id="users"></tbody>
+      </table>
+    </div>
 
-  <div id="otpBox" hidden>
-    <p>Hasło jednorazowe dla <b id="otpLogin"></b>: <span class="otp" id="otpValue"></span>
-      (ważne do <span id="otpExpires"></span>). Przekaż je użytkownikowi – nie będzie wyświetlone ponownie.</p>
-  </div>
-  <p id="userMsg" class="error"></p>
+    <div id="otpBox" class="otp-box" hidden>
+      <span class="otp" id="otpValue"></span>
+      <p>Hasło jednorazowe dla <b id="otpLogin"></b>, ważne do <span id="otpExpires"></span>.<br>
+        Przekaż je użytkownikowi – nie zostanie wyświetlone ponownie.</p>
+    </div>
+    <p id="userMsg" class="error"></p>
 
-  <fieldset class="manage">
-    <legend id="userFormTitle">Dodaj użytkownika</legend>
-    <form id="userForm">
-      <input type="hidden" name="id">
-      <label>Login <input name="login" required></label>
-      <label>Imię i nazwisko <input name="fullName" required></label>
-      <label>Rola <select name="roleId" id="roleSelect"></select></label>
-      <button type="submit">Zapisz</button>
-      <button type="button" id="cancelEdit" hidden>Anuluj edycję</button>
-    </form>
-  </fieldset>
+    <div class="grid-2" style="margin-top: 40px">
+      <form id="userForm" class="panel manage">
+        <p class="panel-title" id="userFormTitle">Dodaj użytkownika</p>
+        <input type="hidden" name="id">
+        <label>Login <input name="login" required></label>
+        <label>Imię i nazwisko <input name="fullName" required></label>
+        <label>Rola <select name="roleId" id="roleSelect"></select></label>
+        <div class="actions">
+          <button type="submit" class="primary">Zapisz</button>
+          <button type="button" id="cancelEdit" class="ghost" hidden>Anuluj edycję</button>
+        </div>
+      </form>
 
-  <h2>Ustawienia bezpieczeństwa</h2>
-  <form id="settingsForm">
-    <fieldset id="settingsFields">
-      <label>Minimalna długość hasła <input name="minPasswordLength" type="number" min="8" max="128" required></label>
-      <label><input name="dateRuleEnabled" type="checkbox">
-        Polityka z wariantu 9: hasło nie może być datą ani zawierać roku z zakresu 1950–2030</label>
-      <label>Ważność hasła (dni, 0 = bez wygasania) <input name="passwordMaxAgeDays" type="number" min="0" max="3650" required></label>
-      <label>Czas bezczynności sesji (minuty) <input name="sessionTimeoutMinutes" type="number" min="1" max="1440" required></label>
-      <button type="submit" class="manageSettings">Zapisz ustawienia</button>
-    </fieldset>
-  </form>
-  <ul id="settingsMsg"></ul>
+      <form id="settingsForm" class="panel">
+        <p class="panel-title">Ustawienia bezpieczeństwa</p>
+        <fieldset id="settingsFields">
+          <label>Minimalna długość hasła <input name="minPasswordLength" type="number" min="8" max="128" required></label>
+          <label class="check"><input name="dateRuleEnabled" type="checkbox">
+            <span>Polityka wariantu 9: hasło nie może być datą ani zawierać roku z zakresu 1950–2030</span></label>
+          <label>Ważność hasła w dniach (0 = bez wygasania) <input name="passwordMaxAgeDays" type="number" min="0" max="3650" required></label>
+          <label>Czas bezczynności sesji w minutach <input name="sessionTimeoutMinutes" type="number" min="1" max="1440" required></label>
+          <button type="submit" class="primary">Zapisz ustawienia</button>
+        </fieldset>
+        <ul id="settingsMsg"></ul>
+      </form>
+    </div>
+  </main>
 
   <script src="/assets/common.js"></script>
   <script>
     let me, users = [], roles = [];
     const canManageUsers = () => me.permissions.includes('users.manage');
 
+    function statusTags(u) {
+      const tags = [u.isBlocked ? '<span class="tag bad">zablokowany</span>' : '<span class="tag ok">aktywny</span>'];
+      if (u.otpExpiresAt) tags.push(`<span class="tag warn" title="ważne do ${fmtDate(u.otpExpiresAt)}">hasło jednorazowe</span>`);
+      else if (u.mustChangePassword) tags.push('<span class="tag warn">wymagana zmiana</span>');
+      return tags.join('');
+    }
+
     async function loadUsers() {
       users = (await api('GET', '/api/users')).data;
       document.getElementById('users').innerHTML = users.map((u) => {
-        let status = u.isBlocked ? 'zablokowany' : 'aktywny';
-        if (u.otpExpiresAt) status += `, hasło jednorazowe do ${fmtDate(u.otpExpiresAt)}`;
-        else if (u.mustChangePassword) status += ', wymagana zmiana hasła';
-        const actions = canManageUsers() ? `
+        const actions = canManageUsers() ? `<div class="row-actions">
           <button onclick="editUser(${u.id})">Edytuj</button>
           <button onclick="resetPassword(${u.id})">Reset hasła</button>
           ${u.isSystem ? '' : `
             <button onclick="toggleBlock(${u.id}, ${!u.isBlocked})">${u.isBlocked ? 'Odblokuj' : 'Zablokuj'}</button>
-            <button onclick="deleteUser(${u.id})">Usuń</button>`}` : '';
+            <button class="danger" onclick="deleteUser(${u.id})">Usuń</button>`}</div>` : '';
         return `<tr>
-          <td>${u.id}</td><td>${esc(u.login)}</td><td>${esc(u.fullName)}</td><td>${esc(u.role)}</td>
-          <td>${status}</td><td>${fmtDate(u.passwordChangedAt)}</td>
+          <td class="mono muted">${u.id}</td><td class="mono">${esc(u.login)}</td><td>${esc(u.fullName)}</td><td>${esc(u.role)}</td>
+          <td>${statusTags(u)}</td><td class="mono muted">${fmtDate(u.passwordChangedAt)}</td>
           <td class="manage">${actions}</td></tr>`;
       }).join('');
       applyPermissions();
@@ -125,8 +137,9 @@
       f.fullName.value = u.fullName;
       f.roleId.value = u.roleId;
       f.roleId.disabled = !!u.isSystem;
-      document.getElementById('userFormTitle').textContent = `Edytuj użytkownika ${u.login}`;
+      document.getElementById('userFormTitle').textContent = `Edycja: ${u.login}`;
       document.getElementById('cancelEdit').hidden = false;
+      f.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
     async function resetPassword(id) {
