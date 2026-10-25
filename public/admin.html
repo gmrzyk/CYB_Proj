@@ -3,21 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Panel administratora</title>
+  <title>Administracja</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
   <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/brand.js"></script>
+  <script src="/assets/theme.js"></script>
 </head>
 <body>
   <header id="header"></header>
   <main>
-    <p class="eyebrow">Administracja</p>
-    <h1>Panel administratora</h1>
-    <p id="readonlyInfo" class="info" hidden>Tryb tylko do odczytu – Twoja rola nie może wprowadzać zmian.</p>
+    <div class="page-head"><div>
+      <p class="crumbs"><span data-brand="name"></span><span>Administracja</span></p>
+      <h1>Administracja</h1>
+      <p class="lead">Konta użytkowników, role i polityka haseł.</p>
+    </div><span id="readonlyBadge" class="badge-ro" hidden></span></div>
+    <p id="readonlyInfo" class="info" hidden>Masz dostęp tylko do odczytu: widzisz konta i ustawienia, ale zmieniać je może wyłącznie administrator.</p>
 
     <h2>Użytkownicy</h2>
     <div class="table-wrap">
       <table>
         <thead>
-          <tr><th>ID</th><th>Login</th><th>Imię i nazwisko</th><th>Rola</th><th>Status</th><th>Hasło zmienione</th><th class="manage">Akcje</th></tr>
+          <tr><th>ID</th><th>Użytkownik</th><th>Rola</th><th>Status</th><th>Hasło zmienione</th><th class="manage">Akcje</th></tr>
         </thead>
         <tbody id="users"></tbody>
       </table>
@@ -30,9 +38,10 @@
     </div>
     <p id="userMsg" class="error"></p>
 
-    <div class="grid-2" style="margin-top: 40px">
+    <div class="grid-2" style="margin-top: 32px">
       <form id="userForm" class="panel manage">
         <p class="panel-title" id="userFormTitle">Dodaj użytkownika</p>
+        <p class="panel-sub">Nowe konto otrzyma hasło jednorazowe ważne 24 h.</p>
         <input type="hidden" name="id">
         <label>Login <input name="login" required></label>
         <label>Imię i nazwisko <input name="fullName" required></label>
@@ -45,6 +54,7 @@
 
       <form id="settingsForm" class="panel">
         <p class="panel-title">Ustawienia bezpieczeństwa</p>
+        <p class="panel-sub">Polityka haseł i sesji dla wszystkich kont.</p>
         <fieldset id="settingsFields">
           <label>Minimalna długość hasła <input name="minPasswordLength" type="number" min="8" max="128" required></label>
           <label class="check"><input name="dateRuleEnabled" type="checkbox">
@@ -80,7 +90,9 @@
             <button onclick="toggleBlock(${u.id}, ${!u.isBlocked})">${u.isBlocked ? 'Odblokuj' : 'Zablokuj'}</button>
             <button class="danger" onclick="deleteUser(${u.id})">Usuń</button>`}</div>` : '';
         return `<tr>
-          <td class="mono muted">${u.id}</td><td class="mono">${esc(u.login)}</td><td>${esc(u.fullName)}</td><td>${esc(u.role)}</td>
+          <td class="mono muted">${u.id}</td>
+          <td><div class="user-cell"><span class="avatar" aria-hidden="true">${esc(initials(u.fullName || u.login))}</span>
+            <div>${esc(u.fullName)}<small>${esc(u.login)}</small></div></div></td><td>${esc(u.role)}</td>
           <td>${statusTags(u)}</td><td class="mono muted">${fmtDate(u.passwordChangedAt)}</td>
           <td class="manage">${actions}</td></tr>`;
       }).join('');
@@ -106,7 +118,11 @@
       document.querySelectorAll('.manage').forEach((el) => (el.hidden = !canManageUsers()));
       const canManageSettings = me.permissions.includes('settings.manage');
       document.getElementById('settingsFields').disabled = !canManageSettings;
-      document.getElementById('readonlyInfo').hidden = canManageUsers() && canManageSettings;
+      const readonly = !(canManageUsers() && canManageSettings);
+      document.getElementById('readonlyInfo').hidden = !readonly;
+      const badge = document.getElementById('readonlyBadge');
+      badge.hidden = !readonly;
+      badge.innerHTML = `${icon('lock')}Tylko odczyt`;
     }
 
     function showOtp(login, data) {
@@ -144,7 +160,7 @@
 
     async function resetPassword(id) {
       const u = users.find((x) => x.id === id);
-      if (!confirm(`Nadać nowe hasło jednorazowe użytkownikowi ${u.login}?`)) return;
+      if (!(await confirmDialog(`Nadać nowe hasło jednorazowe użytkownikowi ${u.login}?`, { okText: 'Nadaj hasło' }))) return;
       const { ok, data } = await api('POST', `/api/users/${id}/reset-password`);
       if (!ok) return setMsg(data.error);
       setMsg();
@@ -160,7 +176,7 @@
 
     async function deleteUser(id) {
       const u = users.find((x) => x.id === id);
-      if (!confirm(`Usunąć użytkownika ${u.login}?`)) return;
+      if (!(await confirmDialog(`Usunąć użytkownika ${u.login}? Tej operacji nie można cofnąć.`, { okText: 'Usuń', danger: true }))) return;
       const { ok, data } = await api('DELETE', `/api/users/${id}`);
       setMsg(ok ? '' : data.error);
       loadUsers();

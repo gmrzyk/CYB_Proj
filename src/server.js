@@ -48,6 +48,7 @@ app.get('/', (req, res) => res.redirect(req.user ? '/dashboard' : '/login'));
 app.get('/login', (req, res, next) => (req.user ? res.redirect('/dashboard') : next()), page('login'));
 app.get('/change-password', requireAuth, page('change-password'));
 app.get('/dashboard', ...protect(), page('dashboard'));
+app.get('/account', ...protect(), page('account'));
 app.get('/admin', ...protect('users.view'), page('admin'));
 app.get('/documents', ...protect('documents.read'), page('documents'));
 

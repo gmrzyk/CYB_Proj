@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Moje konto</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/brand.js"></script>
+  <script src="/assets/theme.js"></script>
+</head>
+<body>
+  <header id="header"></header>
+  <main>
+    <div class="page-head"><div>
+      <p class="crumbs"><span data-brand="name"></span><span>Konto</span></p>
+      <h1>Moje konto</h1>
+      <p class="lead">Dane konta i zakres dostępu wynikający z Twojej roli.</p>
+    </div></div>
+
+    <section class="panel profile">
+      <span class="avatar lg" id="avatar" aria-hidden="true"></span>
+      <div class="profile-main">
+        <p class="profile-name" id="pName"></p>
+        <p class="profile-meta"><span class="mono" id="pLogin"></span><span class="tag" id="pRole"></span></p>
+      </div>
+      <a class="btn-secondary" href="/change-password" id="pwLink"></a>
+    </section>
+
+    <div class="section-head">
+      <div>
+        <h2>Preferencje</h2>
+        <p class="section-sub">Zapisywane tylko w tej przeglądarce.</p>
+      </div>
+    </div>
+    <section class="panel">
+      <div class="set-row">
+        <span><b>Motyw</b><small>Wygląd interfejsu. „Systemowy” dopasowuje się do ustawień urządzenia.</small></span>
+        <div class="segmented" id="themePicker" role="radiogroup" aria-label="Motyw">
+          <button type="button" role="radio" data-theme-value="system">Systemowy</button>
+          <button type="button" role="radio" data-theme-value="light">Jasny</button>
+          <button type="button" role="radio" data-theme-value="dark">Ciemny</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="section-head">
+      <div>
+        <h2>Uprawnienia</h2>
+        <p class="section-sub">Uprawnienia przypisuje rola. Zmienić je może tylko administrator.</p>
+      </div>
+      <span class="count-pill" id="permCount"></span>
+    </div>
+    <div class="perm-groups" id="permGroups"></div>
+  </main>
+
+  <script src="/assets/common.js"></script>
+  <script>
+    const picker = document.getElementById('themePicker');
+    function markTheme() {
+      const current = getTheme();
+      picker.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b.dataset.themeValue === current));
+    }
+    picker.onclick = (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      setTheme(b.dataset.themeValue);
+      markTheme();
+    };
+    markTheme();
+
+    initPage().then((me) => {
+      document.getElementById('avatar').textContent = initials(me.fullName || me.login);
+      document.getElementById('pName').textContent = me.fullName;
+      document.getElementById('pLogin').textContent = me.login;
+      document.getElementById('pRole').textContent = me.role;
+      document.getElementById('pwLink').innerHTML = `${icon('key')}Zmień hasło`;
+
+      const all = PERMISSION_GROUPS.flatMap((g) => g.items);
+      const granted = all.filter((p) => me.permissions.includes(p.code)).length;
+      document.getElementById('permCount').textContent = `${granted} z ${all.length} aktywnych`;
+
+      document.getElementById('permGroups').innerHTML = PERMISSION_GROUPS.map((g) => `
+        <section class="perm-group">
+          <header><span class="stat-ico">${icon(g.icon)}</span><b>${g.title}</b></header>
+          ${g.items.map((p) => {
+            const has = me.permissions.includes(p.code);
+            return `<div class="perm${has ? '' : ' off'}">
+              <div><b>${p.label}</b><span>${p.desc}</span><code>${p.code}</code></div>
+              <span class="perm-state">${has ? icon('check') + 'Dostęp' : icon('lock') + 'Brak'}</span>
+            </div>`;
+          }).join('')}
+        </section>`).join('');
+    });
+  </script>
+</body>
+</html>

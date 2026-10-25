@@ -3,16 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>403 – brak dostępu</title>
+  <title>Brak dostępu</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
   <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/brand.js"></script>
+  <script src="/assets/theme.js"></script>
 </head>
 <body>
-  <main class="narrow">
-    <p class="code-big">403</p>
-    <p class="eyebrow">Forbidden</p>
-    <h1>Brak uprawnień</h1>
-    <p class="lead">Twoja rola nie ma dostępu do tego zasobu.</p>
-    <p><a href="/dashboard">← Wróć do strony głównej</a></p>
+  <main class="center">
+    <div class="error-card">
+      <a class="brand" href="/dashboard"><span class="logo" data-brand="logo"></span><span data-brand="name"></span></a>
+      <p class="code-big">403</p>
+      <h1>Brak uprawnień</h1>
+      <p class="lead">Twoja rola nie ma dostępu do tego zasobu. Jeśli to pomyłka, skontaktuj się z administratorem.</p>
+      <a class="btn-link" href="/dashboard">← Wróć do strony głównej</a>
+    </div>
   </main>
 </body>
 </html>

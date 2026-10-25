@@ -4,13 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dokumenty</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
   <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/brand.js"></script>
+  <script src="/assets/theme.js"></script>
 </head>
 <body>
   <header id="header"></header>
   <main>
-    <p class="eyebrow">Zasoby</p>
-    <h1>Dokumenty</h1>
+    <div class="page-head"><div>
+      <p class="crumbs"><span data-brand="name"></span><span>Dokumenty</span></p>
+      <h1>Dokumenty</h1>
+      <p class="lead">Lista dokumentów dostępnych dla Twojej roli.</p>
+    </div></div>
 
     <div class="table-wrap">
       <table>
@@ -20,8 +28,9 @@
     </div>
     <p id="msg" class="error"></p>
 
-    <form id="docForm" class="panel write" style="margin-top: 40px; max-width: 640px">
+    <form id="docForm" class="panel write" style="margin-top: 32px; max-width: 640px">
       <p class="panel-title" id="formTitle">Nowy dokument</p>
+      <p class="panel-sub">Dokument będzie widoczny dla wszystkich ról z uprawnieniem odczytu.</p>
       <input type="hidden" name="id">
       <label>Tytuł <input name="title" required></label>
       <label>Treść <textarea name="content" rows="5"></textarea></label>
@@ -39,8 +48,10 @@
 
     async function loadDocs() {
       docs = (await api('GET', '/api/documents')).data;
-      document.getElementById('docs').innerHTML = docs.map((d) => `<tr>
-        <td><b>${esc(d.title)}</b></td><td>${esc(d.content)}</td><td class="mono muted">${esc(d.author || '–')}</td>
+      document.getElementById('docs').innerHTML = !docs.length
+        ? '<tr><td colspan="5" class="empty">Brak dokumentów.</td></tr>'
+        : docs.map((d) => `<tr>
+        <td><b>${esc(d.title)}</b></td><td class="content"><div class="clamp">${esc(d.content)}</div></td><td class="mono muted">${esc(d.author || '–')}</td>
         <td class="mono muted">${fmtDate(d.updatedAt)}</td>
         <td class="write"><div class="row-actions"><button onclick="editDoc(${d.id})">Edytuj</button>
           <button class="danger" onclick="deleteDoc(${d.id})">Usuń</button></div></td>
@@ -68,7 +79,8 @@
     }
 
     async function deleteDoc(id) {
-      if (!confirm('Usunąć dokument?')) return;
+      const d = docs.find((x) => x.id === id);
+      if (!(await confirmDialog(`Usunąć dokument „${d.title}”?`, { okText: 'Usuń', danger: true }))) return;
       const { ok, data } = await api('DELETE', `/api/documents/${id}`);
       document.getElementById('msg').textContent = ok ? '' : data.error;
       loadDocs();

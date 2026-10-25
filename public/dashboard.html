@@ -4,33 +4,55 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Start</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
   <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/brand.js"></script>
+  <script src="/assets/theme.js"></script>
 </head>
 <body>
   <header id="header"></header>
   <main>
-    <p class="eyebrow">Start</p>
-    <h1 id="welcome"></h1>
+    <section class="hero">
+      <span class="avatar lg" id="avatar" aria-hidden="true"></span>
+      <div>
+        <h1 id="welcome"></h1>
+        <p id="heroSub"></p>
+      </div>
+    </section>
 
-    <h2>Konto</h2>
-    <dl class="facts">
-      <dt>Login</dt><dd id="fLogin" class="mono"></dd>
-      <dt>Rola</dt><dd id="fRole"></dd>
-      <dt>Sesja</dt><dd id="fSession"></dd>
-    </dl>
+    <div class="stats">
+      <div class="stat"><span class="stat-ico" data-icon="user"></span><div><span class="stat-label">Login</span><span class="stat-value" id="fLogin"></span></div></div>
+      <div class="stat"><span class="stat-ico" data-icon="shield"></span><div><span class="stat-label">Rola</span><span class="stat-value" id="fRole"></span></div></div>
+      <div class="stat"><span class="stat-ico" data-icon="clock"></span><div><span class="stat-label">Wylogowanie po bezczynności</span><span class="stat-value" id="fSession"></span></div></div>
+    </div>
 
-    <h2>Uprawnienia roli</h2>
-    <div id="perms" class="perm-list"></div>
+    <h2>Skróty</h2>
+    <div class="tiles" id="tiles"></div>
   </main>
 
   <script src="/assets/common.js"></script>
   <script>
     initPage().then((me) => {
-      document.getElementById('welcome').textContent = `Witaj, ${me.fullName}.`;
+      document.getElementById('welcome').textContent = `Witaj, ${me.fullName}`;
+      document.getElementById('heroSub').textContent = `Panel konta w ${BRAND.name} – skróty do zasobów dostępnych dla Twojej roli.`;
+      document.querySelectorAll('[data-icon]').forEach((el) => (el.innerHTML = icon(el.dataset.icon)));
+      document.getElementById('avatar').textContent = initials(me.fullName || me.login);
       document.getElementById('fLogin').textContent = me.login;
       document.getElementById('fRole').textContent = me.role;
-      document.getElementById('fSession').textContent = `wygasa po ${me.sessionTimeoutMinutes} min bezczynności`;
-      document.getElementById('perms').innerHTML = me.permissions.map((p) => `<span class="tag">${esc(p)}</span>`).join('');
+      document.getElementById('fSession').textContent = `${me.sessionTimeoutMinutes} min`;
+
+      const tiles = [];
+      if (me.permissions.includes('documents.read')) {
+        tiles.push(['/documents', 'file', 'Dokumenty', me.permissions.includes('documents.write') ? 'Przeglądaj i edytuj dokumenty' : 'Przeglądaj dokumenty']);
+      }
+      if (me.permissions.includes('users.view')) {
+        tiles.push(['/admin', 'users', 'Administracja', me.permissions.includes('users.manage') ? 'Użytkownicy i ustawienia bezpieczeństwa' : 'Podgląd użytkowników i ustawień']);
+      }
+      tiles.push(['/account', 'user', 'Moje konto', 'Profil i zakres uprawnień']);
+      document.getElementById('tiles').innerHTML = tiles.map(([href, ico, title, desc]) =>
+        `<a class="tile" href="${href}"><span class="stat-ico">${icon(ico)}</span><b>${title}${icon('arrow')}</b><span>${desc}</span></a>`).join('');
     });
   </script>
 </body>

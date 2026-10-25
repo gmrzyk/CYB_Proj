@@ -32,6 +32,20 @@ Reset bazy (usuwa wszystkie dane, przy kolejnym `npm start` baza tworzona jest o
 npm run reset-db
 ```
 
+## Wygląd i marka
+
+Interfejs jest szablonem: nazwę, kolor i teksty marki zmienia się w jednym pliku
+`public/assets/brand.js` (obiekt `BRAND`):
+
+| Pole | Znaczenie |
+|---|---|
+| `name`, `company` | nazwa produktu i firmy (logo, tytuły kart, stopka logowania) |
+| `hue` | odcień koloru akcentu 0–360 – cała paleta (jasna i ciemna) jest z niego wyliczana |
+| `headline`, `tagline`, `features` | teksty panelu marki na stronie logowania |
+| `logo` | własne logo: kod `<svg>` albo ścieżka do pliku, `null` = logo domyślne |
+
+Motyw jasny/ciemny dobierany jest według ustawień systemu; użytkownik może go zmienić w „Moje konto” (zapis w przeglądarce, `public/assets/theme.js`).
+
 ## Konta testowe
 
 | Login | Rola | Hasło |
@@ -54,7 +68,7 @@ np. `redaktor1` / `redaktor1-haslo-testowe`. Hasła wyłącznie do testów.
 | `documents.read` – odczyt dokumentów | ✔ | ✔ | ✔ | ✔ |
 | `documents.write` – tworzenie, edycja, usuwanie dokumentów | | | ✔ | |
 
-Zmiana własnego hasła i wylogowanie – każdy zalogowany użytkownik.
+Podgląd własnego konta (strona „Moje konto”), zmiana własnego hasła i wylogowanie – każdy zalogowany użytkownik.
 Audytor ma dostęp wyłącznie do odczytu. Rola Administrator jest zarezerwowana dla stałego konta ADMIN
 (nie można jej nadać innym, konta ADMIN nie można usunąć ani zablokować).
 
@@ -84,7 +98,7 @@ src/
   security/policy.js     polityka haseł (długość, reguła wariantu 9)
   middleware/auth.js     sesja, timeout bezczynności, RBAC (403)
   routes/                API: auth, users, settings, documents
-public/                  strony HTML + assets (CSS, JS)
+public/                  strony HTML + assets (CSS, JS, brand.js – konfiguracja marki)
 ```
 
 ## Schemat bazy
