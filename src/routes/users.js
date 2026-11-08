@@ -3,8 +3,19 @@ const express = require('express');
 const { db } = require('../db');
 const { hashPassword, generateOneTimePassword, OTP_VALIDITY_MS } = require('../security/passwords');
 const { protect } = require('../middleware/auth');
+const guard = require('../security/loginGuard');
+const { logEvent } = require('../security/events');
 
 const router = express.Router();
+
+// Konto-pułapka jest tylko do odczytu – nie da się go edytować, resetować ani usunąć.
+// Sprawdzane tylko dla uprawnionych – pozostali dostają 403 z protect(), bez informacji o pułapce.
+router.param('id', (req, res, next, id) => {
+  if (!req.user || !req.user.permissions.includes('users.manage')) return next();
+  const user = db.prepare('SELECT is_honeytoken FROM users WHERE id = ?').get(Number(id));
+  if (user && user.is_honeytoken) return res.status(400).json({ error: 'Konta-pułapki (honeytoken) nie można modyfikować.' });
+  next();
+});
 
 const LOGIN_RE = /^[A-Za-z0-9._-]{3,32}$/;
 
@@ -32,11 +43,24 @@ router.get('/users', ...protect('users.view'), (req, res) => {
       `SELECT u.id, u.login, u.full_name AS fullName, u.role_id AS roleId, r.name AS role,
               u.is_blocked AS isBlocked, u.is_system AS isSystem,
               u.must_change_password AS mustChangePassword, u.otp_expires_at AS otpExpiresAt,
-              u.password_changed_at AS passwordChangedAt, u.created_at AS createdAt
-       FROM users u JOIN roles r ON r.id = u.role_id ORDER BY u.id`
+              u.password_changed_at AS passwordChangedAt, u.created_at AS createdAt,
+              u.is_honeytoken AS isHoneytoken,
+              CASE WHEN l.locked_until > ? THEN l.locked_until END AS lockedUntil
+       FROM users u JOIN roles r ON r.id = u.role_id
+       LEFT JOIN account_lockouts l ON l.login = lower(u.login)
+       ORDER BY u.id`
     )
-    .all();
+    .all(Date.now());
   res.json(users);
+});
+
+// Zdjęcie blokady po przekroczeniu limitu błędnych logowań.
+router.post('/users/:id/unlock', ...protect('users.manage'), (req, res) => {
+  const user = findUser(req.params.id);
+  if (!user) return res.status(404).json({ error: 'Nie znaleziono użytkownika.' });
+  guard.resetAccount(user.login);
+  logEvent('account_unlocked', { ip: req.ip, login: user.login, details: `przez ${req.user.login}` });
+  res.json({ ok: true });
 });
 
 // Dodanie użytkownika – konto dostaje hasło jednorazowe (ważne 24 h).

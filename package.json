@@ -1,13 +1,16 @@
 {
   "name": "cyber-auth-app",
   "version": "1.0.0",
-  "description": "Moduł 1 – identyfikacja, uwierzytelnianie i autoryzacja (wariant 9)",
+  "description": "Moduł 1–2 – uwierzytelnianie, autoryzacja i zabezpieczenia przed botami (wariant 9)",
   "main": "src/server.js",
   "type": "commonjs",
   "private": true,
   "scripts": {
     "start": "node src/server.js",
-    "reset-db": "node src/reset-db.js"
+    "reset-db": "node src/reset-db.js",
+    "unblock": "node src/unblock.js",
+    "bot-test": "node tools/bot-test.js",
+    "canary-aws": "node tools/trigger-aws-canary.js"
   },
   "engines": {
     "node": ">=24"

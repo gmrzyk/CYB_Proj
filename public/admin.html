@@ -17,7 +17,7 @@
     <div class="page-head"><div>
       <p class="crumbs"><span data-brand="name"></span><span>Administracja</span></p>
       <h1>Administracja</h1>
-      <p class="lead">Konta użytkowników, role i polityka haseł.</p>
+      <p class="lead">Konta użytkowników, role, polityka haseł i limity logowania.</p>
     </div><span id="readonlyBadge" class="badge-ro" hidden></span></div>
     <p id="readonlyInfo" class="info" hidden>Masz dostęp tylko do odczytu: widzisz konta i ustawienia, ale zmieniać je może wyłącznie administrator.</p>
 
@@ -61,10 +61,23 @@
             <span>Polityka wariantu 9: hasło nie może być datą ani zawierać roku z zakresu 1950–2030</span></label>
           <label>Ważność hasła w dniach (0 = bez wygasania) <input name="passwordMaxAgeDays" type="number" min="0" max="3650" required></label>
           <label>Czas bezczynności sesji w minutach <input name="sessionTimeoutMinutes" type="number" min="1" max="1440" required></label>
+          <label>Liczba błędnych logowań, po której konto jest blokowane na 15 min <input name="maxFailedLogins" type="number" min="1" max="50" required></label>
+          <label>Limit nieudanych prób z jednego adresu IP (w ciągu 15 min) <input name="ipMaxFailedLogins" type="number" min="1" max="1000" required></label>
           <button type="submit" class="primary">Zapisz ustawienia</button>
         </fieldset>
         <ul id="settingsMsg"></ul>
       </form>
+    </div>
+
+    <h2>Zablokowane adresy IP</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Adres IP</th><th>Zablokowany do</th></tr></thead>
+        <tbody id="ipBlocks"></tbody>
+      </table>
+    </div>
+    <div class="actions manage-settings" style="margin-top: 12px">
+      <button type="button" class="ghost" id="clearIpBlocks">Wyczyść blokady IP</button>
     </div>
   </main>
 
@@ -74,7 +87,9 @@
     const canManageUsers = () => me.permissions.includes('users.manage');
 
     function statusTags(u) {
+      if (u.isHoneytoken) return '<span class="tag warn" title="Każda próba logowania wyzwala alert Canarytokens">konto-pułapka</span>';
       const tags = [u.isBlocked ? '<span class="tag bad">zablokowany</span>' : '<span class="tag ok">aktywny</span>'];
+      if (u.lockedUntil) tags.push(`<span class="tag bad" title="Przekroczony limit błędnych logowań – blokada 15 min">blokada do ${new Date(u.lockedUntil).toLocaleTimeString('pl-PL')}</span>`);
       if (u.otpExpiresAt) tags.push(`<span class="tag warn" title="ważne do ${fmtDate(u.otpExpiresAt)}">hasło jednorazowe</span>`);
       else if (u.mustChangePassword) tags.push('<span class="tag warn">wymagana zmiana</span>');
       return tags.join('');
@@ -83,7 +98,8 @@
     async function loadUsers() {
       users = (await api('GET', '/api/users')).data;
       document.getElementById('users').innerHTML = users.map((u) => {
-        const actions = canManageUsers() ? `<div class="row-actions">
+        const actions = canManageUsers() && !u.isHoneytoken ? `<div class="row-actions">
+          ${u.lockedUntil ? `<button onclick="unlockUser(${u.id})">Odblokuj logowanie</button>` : ''}
           <button onclick="editUser(${u.id})">Edytuj</button>
           <button onclick="resetPassword(${u.id})">Reset hasła</button>
           ${u.isSystem ? '' : `
@@ -112,11 +128,34 @@
       f.dateRuleEnabled.checked = s.dateRuleEnabled;
       f.passwordMaxAgeDays.value = s.passwordMaxAgeDays;
       f.sessionTimeoutMinutes.value = s.sessionTimeoutMinutes;
+      f.maxFailedLogins.value = s.maxFailedLogins;
+      f.ipMaxFailedLogins.value = s.ipMaxFailedLogins;
     }
+
+    async function loadIpBlocks() {
+      const { ok, data } = await api('GET', '/api/security/ip-blocks');
+      if (!ok) return;
+      document.getElementById('ipBlocks').innerHTML = data.length
+        ? data.map((b) => `<tr><td class="mono">${esc(b.ip)}</td><td class="mono muted">${fmtDate(b.blockedUntil)}</td></tr>`).join('')
+        : '<tr><td colspan="2" class="empty">Brak zablokowanych adresów.</td></tr>';
+    }
+
+    async function unlockUser(id) {
+      const { ok, data } = await api('POST', `/api/users/${id}/unlock`);
+      setMsg(ok ? '' : data.error);
+      loadUsers();
+    }
+
+    document.getElementById('clearIpBlocks').onclick = async () => {
+      if (!(await confirmDialog('Usunąć wszystkie blokady i liczniki prób dla adresów IP?', { okText: 'Wyczyść' }))) return;
+      await api('DELETE', '/api/security/ip-blocks');
+      loadIpBlocks();
+    };
 
     function applyPermissions() {
       document.querySelectorAll('.manage').forEach((el) => (el.hidden = !canManageUsers()));
       const canManageSettings = me.permissions.includes('settings.manage');
+      document.querySelectorAll('.manage-settings').forEach((el) => (el.hidden = !canManageSettings));
       document.getElementById('settingsFields').disabled = !canManageSettings;
       const readonly = !(canManageUsers() && canManageSettings);
       document.getElementById('readonlyInfo').hidden = !readonly;
@@ -209,6 +248,8 @@
         dateRuleEnabled: f.dateRuleEnabled.checked,
         passwordMaxAgeDays: Number(f.passwordMaxAgeDays.value),
         sessionTimeoutMinutes: Number(f.sessionTimeoutMinutes.value),
+        maxFailedLogins: Number(f.maxFailedLogins.value),
+        ipMaxFailedLogins: Number(f.ipMaxFailedLogins.value),
       });
       const msg = document.getElementById('settingsMsg');
       msg.className = ok ? 'success' : 'error';
@@ -221,6 +262,7 @@
       await loadRoles();
       await loadUsers();
       await loadSettings();
+      await loadIpBlocks();
     });
   </script>
 </body>

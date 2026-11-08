@@ -11,13 +11,14 @@ const PERMISSIONS = {
   'settings.manage': 'Zmiana ustawień bezpieczeństwa (polityka haseł, sesja)',
   'documents.read': 'Odczyt dokumentów',
   'documents.write': 'Tworzenie, edycja i usuwanie dokumentów',
+  'events.view': 'Podgląd dziennika zdarzeń bezpieczeństwa',
 };
 
 // Macierz uprawnień – zasada najmniejszych uprawnień.
-// Audytor: wyłącznie odczyt (w module 2 dojdzie dziennik zdarzeń).
+// Audytor: wyłącznie odczyt (w tym dziennik zdarzeń).
 const ROLE_PERMISSIONS = {
-  Administrator: ['users.view', 'users.manage', 'settings.view', 'settings.manage', 'documents.read'],
-  Audytor: ['users.view', 'settings.view', 'documents.read'],
+  Administrator: ['users.view', 'users.manage', 'settings.view', 'settings.manage', 'documents.read', 'events.view'],
+  Audytor: ['users.view', 'settings.view', 'documents.read', 'events.view'],
   Redaktor: ['documents.read', 'documents.write'],
   Czytelnik: ['documents.read'],
 };
@@ -88,4 +89,32 @@ async function seedIfEmpty() {
   console.log('='.repeat(60));
 }
 
-module.exports = { seedIfEmpty, TEST_USERS };
+// Konto-pułapka (honeytoken): wygląda jak konto administracyjne, nikt uprawniony go nie używa,
+// a każda próba logowania na nie wyzwala alert Canarytokens.
+const HONEYTOKEN_LOGIN = 'administrator';
+
+// Uzupełnia bazę z modułu 1 o dane modułu 2 (idempotentnie – bezpieczne przy każdym starcie).
+async function ensureModule2Data() {
+  const insPerm = db.prepare('INSERT OR IGNORE INTO permissions (name, description) VALUES (?, ?)');
+  const insRP = db.prepare(
+    `INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
+     SELECT r.id, p.id FROM roles r, permissions p WHERE r.name = ? AND p.name = ?`
+  );
+  transaction(() => {
+    for (const [name, desc] of Object.entries(PERMISSIONS)) insPerm.run(name, desc);
+    for (const [role, perms] of Object.entries(ROLE_PERMISSIONS)) for (const p of perms) insRP.run(role, p);
+  });
+
+  if (!db.prepare('SELECT 1 FROM users WHERE is_honeytoken = 1').get()) {
+    const now = Date.now();
+    // Losowe hasło, którego nikt nie zna – logowanie na to konto nigdy się nie powiedzie.
+    const hash = await hashPassword(require('node:crypto').randomBytes(32).toString('base64'));
+    const roleId = db.prepare("SELECT id FROM roles WHERE name = 'Administrator'").get().id;
+    db.prepare(
+      `INSERT OR IGNORE INTO users (login, full_name, password_hash, role_id, is_honeytoken, password_changed_at, created_at)
+       VALUES (?, ?, ?, ?, 1, ?, ?)`
+    ).run(HONEYTOKEN_LOGIN, 'Administrator (konto serwisowe)', hash, roleId, now, now);
+  }
+}
+
+module.exports = { seedIfEmpty, ensureModule2Data, TEST_USERS, HONEYTOKEN_LOGIN };

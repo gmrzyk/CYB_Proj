@@ -37,6 +37,7 @@ async function initPage() {
   const links = [['/dashboard', 'Start', 'home']];
   if (me.permissions.includes('documents.read')) links.push(['/documents', 'Dokumenty', 'file']);
   if (me.permissions.includes('users.view')) links.push(['/admin', 'Administracja', 'users']);
+  if (me.permissions.includes('events.view')) links.push(['/events', 'Dziennik zdarzeń', 'shield']);
   links.push('Konto', ['/account', 'Moje konto', 'user'], ['/change-password', 'Zmiana hasła', 'key']);
   renderHeader(me, links);
   return me;
@@ -121,6 +122,49 @@ function confirmDialog(message, { okText = 'Potwierdź', danger = false } = {}) 
     document.body.append(d);
     d.showModal();
   });
+}
+
+// --- reCAPTCHA v2 ---
+// Renderuje widżet w podanym elemencie. Zwraca { token(), reset() }.
+// Klucz witryny pobierany z serwera (/api/public-config).
+async function setupRecaptcha(containerId) {
+  const el = document.getElementById(containerId);
+  const { data: cfg } = await api('GET', '/api/public-config');
+  if (cfg.captchaDisabled) {
+    el.innerHTML = '<p class="info">CAPTCHA wyłączona – tryb testowy (CAPTCHA_DISABLED=1).</p>';
+    return { token: () => '', reset() {} };
+  }
+  if (!cfg.recaptchaSiteKey) {
+    el.innerHTML = '<p class="error">Brak klucza reCAPTCHA – uzupełnij plik .env (patrz README).</p>';
+    return { token: () => '', reset() {} };
+  }
+  await new Promise((resolve, reject) => {
+    window.__onRecaptchaLoad = resolve;
+    const s = document.createElement('script');
+    s.src = 'https://www.google.com/recaptcha/api.js?onload=__onRecaptchaLoad&render=explicit&hl=pl';
+    s.async = true;
+    s.onerror = () => reject(new Error('Nie udało się wczytać reCAPTCHA'));
+    document.head.append(s);
+  }).catch((err) => { el.innerHTML = `<p class="error">${esc(err.message)}</p>`; });
+  if (!window.grecaptcha) return { token: () => '', reset() {} };
+  const theme = document.documentElement.dataset.theme === 'dark' ||
+    (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  const id = grecaptcha.render(el, { sitekey: cfg.recaptchaSiteKey, theme });
+  return { token: () => grecaptcha.getResponse(id), reset: () => grecaptcha.reset(id) };
+}
+
+// Odliczanie do podanego czasu (ms) w elemencie; po zakończeniu wywołuje onDone.
+function countdown(el, until, prefix, onDone) {
+  clearInterval(el._timer);
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    const mm = String(Math.floor(left / 60)).padStart(2, '0');
+    const ss = String(left % 60).padStart(2, '0');
+    el.textContent = `${prefix} Pozostały czas blokady: ${mm}:${ss}.`;
+    if (left === 0) { clearInterval(el._timer); onDone && onDone(); }
+  };
+  tick();
+  el._timer = setInterval(tick, 1000);
 }
 
 function initials(name) {

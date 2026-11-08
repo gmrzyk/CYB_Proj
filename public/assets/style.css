@@ -740,3 +740,10 @@ main.center { display: grid; place-items: center; min-height: 100vh; padding: 24
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Moduł 2: pułapka na boty i CAPTCHA ---------- */
+
+/* Pole-pułapka: poza ekranem (nie display:none – część botów pomija ukryte pola) */
+.hp-field { position: absolute !important; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
+.captcha-box { margin: 4px 0 16px; min-height: 78px; }
+.captcha-box p { margin: 0; }

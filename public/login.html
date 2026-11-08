@@ -31,8 +31,14 @@
     <form id="loginForm">
       <label>Login <input name="login" autocomplete="username" placeholder="np. jan.kowalski" required autofocus></label>
       <label>Hasło <input name="password" type="password" autocomplete="current-password" placeholder="••••••••••••" required></label>
+      <!-- Pułapka na boty: pole niewidoczne dla człowieka i czytników ekranu; wypełnia je tylko bot. -->
+      <div class="hp-field" aria-hidden="true">
+        <label>Strona WWW <input name="website" type="text" tabindex="-1" autocomplete="off"></label>
+      </div>
+      <div id="captcha" class="captcha-box"></div>
       <button type="submit" class="primary">Zaloguj</button>
     </form>
+    <p id="lockMsg" class="error" hidden></p>
     <p id="msg" class="error"></p>
     <p class="auth-note">Nie pamiętasz hasła? Administrator może nadać Ci nowe hasło jednorazowe.</p>
    </div>
@@ -43,16 +49,35 @@
     if (new URLSearchParams(location.search).has('expired')) {
       document.getElementById('expired').hidden = false;
     }
+    const captchaReady = setupRecaptcha('captcha');
+    const msgEl = document.getElementById('msg');
+    const lockEl = document.getElementById('lockMsg');
+
     document.getElementById('loginForm').onsubmit = async (e) => {
       e.preventDefault();
       const f = e.target;
-      const { ok, data } = await api('POST', '/api/login', { login: f.login.value, password: f.password.value });
-      if (!ok) {
-        document.getElementById('msg').textContent = data.error;
-        f.password.value = '';
+      const captcha = await captchaReady;
+      const { ok, status, data } = await api('POST', '/api/login', {
+        login: f.login.value,
+        password: f.password.value,
+        website: f.website.value,
+        captchaToken: captcha.token(),
+      });
+      captcha.reset(); // token reCAPTCHA jest jednorazowy
+      if (ok) {
+        location.href = data.mustChangePassword ? '/change-password' : '/dashboard';
         return;
       }
-      location.href = data.mustChangePassword ? '/change-password' : '/dashboard';
+      f.password.value = '';
+      if ((status === 423 || status === 429) && data.lockedUntil) {
+        msgEl.textContent = '';
+        lockEl.hidden = false;
+        countdown(lockEl, data.lockedUntil, data.error, () => { lockEl.hidden = true; });
+      } else {
+        lockEl.hidden = true;
+        clearInterval(lockEl._timer);
+        msgEl.textContent = data.error;
+      }
     };
   </script>
 </body>

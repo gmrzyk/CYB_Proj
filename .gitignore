@@ -4,3 +4,6 @@ data/
 *.log
 .claude/
 /Sprawozdanie
+
+# Moduł 2: plik-przynęta z kluczami AWS (Canarytoken) – nie publikujemy
+decoy/aws-credentials.bak

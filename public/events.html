@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dziennik zdarzeń</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/brand.js"></script>
+  <script src="/assets/theme.js"></script>
+</head>
+<body>
+  <header id="header"></header>
+  <main>
+    <div class="page-head"><div>
+      <p class="crumbs"><span data-brand="name"></span><span>Dziennik zdarzeń</span></p>
+      <h1>Dziennik zdarzeń</h1>
+      <p class="lead">Zdarzenia bezpieczeństwa: logowania, blokady, CAPTCHA, pułapki na boty i honeytokeny. Tylko do odczytu.</p>
+    </div></div>
+
+    <form id="filter" class="actions" style="margin-bottom: 16px; align-items: flex-end">
+      <label style="margin: 0; min-width: 260px">Typ zdarzenia <select name="type" id="typeSelect"><option value="">Wszystkie</option></select></label>
+      <button type="button" class="ghost" id="refresh">Odśwież</button>
+    </form>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Czas</th><th>Zdarzenie</th><th>Login</th><th>Adres IP</th><th>Szczegóły</th></tr></thead>
+        <tbody id="events"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="/assets/common.js"></script>
+  <script>
+    // Zdarzenia oznaczające atak lub incydent – wyróżnione kolorem.
+    const SEVERITY = {
+      honeytoken: 'bad', honeypot: 'bad', account_locked: 'bad', ip_blocked: 'bad',
+      account_locked_attempt: 'warn', ip_blocked_attempt: 'warn', captcha_failed: 'warn', login_failed: 'warn',
+      login_success: 'ok', password_changed: 'ok',
+    };
+    let typesLoaded = false;
+
+    async function loadEvents() {
+      const type = document.getElementById('typeSelect').value;
+      const { data } = await api('GET', `/api/events${type ? `?type=${encodeURIComponent(type)}` : ''}`);
+      if (!typesLoaded) {
+        document.getElementById('typeSelect').innerHTML += Object.entries(data.types)
+          .map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
+        typesLoaded = true;
+      }
+      document.getElementById('events').innerHTML = data.events.length
+        ? data.events.map((e) => `<tr>
+            <td class="mono muted">${fmtDate(e.createdAt)}</td>
+            <td><span class="tag ${SEVERITY[e.type] || ''}">${esc(e.label)}</span></td>
+            <td class="mono">${esc(e.login || '–')}</td>
+            <td class="mono muted">${esc(e.ip || '–')}</td>
+            <td>${esc(e.details || '')}</td></tr>`).join('')
+        : '<tr><td colspan="5" class="empty">Brak zdarzeń.</td></tr>';
+    }
+
+    document.getElementById('typeSelect').onchange = loadEvents;
+    document.getElementById('refresh').onclick = loadEvents;
+    initPage().then(loadEvents);
+  </script>
+</body>
+</html>

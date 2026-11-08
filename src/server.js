@@ -3,11 +3,11 @@ const path = require('node:path');
 const express = require('express');
 const session = require('express-session');
 
+const config = require('./config');
 require('./db');
-const { seedIfEmpty } = require('./seed');
+const { seedIfEmpty, ensureModule2Data } = require('./seed');
 const { loadUser, requireAuth, protect } = require('./middleware/auth');
 
-const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
 const app = express();
@@ -17,14 +17,14 @@ app.use(express.json({ limit: '50kb' }));
 app.use(
   session({
     name: 'sid',
-    secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
+    secret: config.sessionSecret || crypto.randomBytes(32).toString('hex'),
     resave: false,
     saveUninitialized: false,
     rolling: true,
     cookie: {
       httpOnly: true,      // niedostępne dla JavaScriptu
       sameSite: 'strict',  // ochrona przed CSRF
-      secure: process.env.NODE_ENV === 'production',
+      secure: config.production,
       maxAge: 24 * 60 * 60 * 1000, // górny limit; bezczynność sprawdza loadUser
     },
   })
@@ -51,6 +51,7 @@ app.get('/dashboard', ...protect(), page('dashboard'));
 app.get('/account', ...protect(), page('account'));
 app.get('/admin', ...protect('users.view'), page('admin'));
 app.get('/documents', ...protect('documents.read'), page('documents'));
+app.get('/events', ...protect('events.view'), page('events'));
 
 app.use((req, res) => res.status(404).send('404 – nie znaleziono'));
 
@@ -59,6 +60,22 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Błąd serwera.' });
 });
 
-seedIfEmpty().then(() => {
-  app.listen(PORT, () => console.log(`Aplikacja działa: http://localhost:${PORT}`));
-});
+function startupWarnings() {
+  if (config.captchaDisabled) {
+    console.warn('!'.repeat(60));
+    console.warn('UWAGA: CAPTCHA_DISABLED=1 – serwer NIE wymaga reCAPTCHA (tryb testów skryptu bota).');
+    console.warn('!'.repeat(60));
+  } else if (!config.recaptcha.siteKey || !config.recaptcha.secretKey) {
+    console.warn('UWAGA: brak kluczy reCAPTCHA w pliku .env – logowanie i zmiana hasła będą odrzucane.');
+  }
+  if (!config.canaryTrapUrl) console.warn('UWAGA: brak CANARY_TRAP_URL w .env – konto-pułapka nie wyśle alertu e-mail.');
+}
+
+seedIfEmpty()
+  .then(ensureModule2Data)
+  .then(() => {
+    app.listen(config.port, () => {
+      console.log(`Aplikacja działa: http://localhost:${config.port}`);
+      startupWarnings();
+    });
+  });

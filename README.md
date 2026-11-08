@@ -1,4 +1,7 @@
-# Moduł 1 – Identyfikacja, uwierzytelnianie i autoryzacja (wariant 9)
+# Cyberbezpieczeństwo – projekt (wariant 9)
+
+- **Moduł 1** – identyfikacja, uwierzytelnianie i autoryzacja
+- **Moduł 2** – zabezpieczenia przed botami, ruchem automatycznym i wyciekiem danych
 
 Aplikacja webowa: Node.js + Express (backend), HTML/CSS/JavaScript (frontend), SQLite (wbudowany `node:sqlite`).
 
@@ -20,6 +23,9 @@ Wymagany Node.js 24 LTS lub nowszy.
 npm install
 npm start
 ```
+
+Przed pierwszym startem skopiuj `.env.example` jako `.env` i uzupełnij klucze (patrz „Moduł 2 – konfiguracja”).
+Bez kluczy reCAPTCHA logowanie jest odrzucane (zasada *fail closed*).
 
 Aplikacja: http://localhost:3000
 
@@ -67,6 +73,7 @@ np. `redaktor1` / `redaktor1-haslo-testowe`. Hasła wyłącznie do testów.
 | `settings.manage` – zmiana ustawień bezpieczeństwa | ✔ | | | |
 | `documents.read` – odczyt dokumentów | ✔ | ✔ | ✔ | ✔ |
 | `documents.write` – tworzenie, edycja, usuwanie dokumentów | | | ✔ | |
+| `events.view` – dziennik zdarzeń bezpieczeństwa (moduł 2) | ✔ | ✔ | | |
 
 Podgląd własnego konta (strona „Moje konto”), zmiana własnego hasła i wylogowanie – każdy zalogowany użytkownik.
 Audytor ma dostęp wyłącznie do odczytu. Rola Administrator jest zarezerwowana dla stałego konta ADMIN
@@ -86,6 +93,40 @@ Audytor ma dostęp wyłącznie do odczytu. Rola Administrator jest zarezerwowana
 - Autoryzacja sprawdzana na serwerze dla każdej strony i każdego endpointu API – brak uprawnienia
   zwraca **HTTP 403**. Ukrywanie przycisków w interfejsie jest tylko wygodą.
 
+## Moduł 2 – zabezpieczenia przed botami
+
+| Zabezpieczenie | Działanie |
+|---|---|
+| Limit błędnych logowań | Po N błędnych próbach (N ustala administrator, domyślnie 5) konto blokowane na 15 min; ekran logowania odlicza pozostały czas (HTTP 423). Licznik działa także dla nieistniejących loginów – blokada nie zdradza, czy konto istnieje. Administrator może zdjąć blokadę. |
+| Limit prób z jednego IP | Po M nieudanych próbach z jednego adresu w ciągu 15 min (domyślnie 20) adres blokowany na 15 min niezależnie od loginu (HTTP 429) – ochrona przed password spraying. |
+| reCAPTCHA przy logowaniu i zmianie hasła | Google reCAPTCHA v2, token weryfikowany na serwerze (`siteverify`). Token jest jednorazowy i ważny 2 min (dodatkowo sprawdzamy `challenge_ts`). Żądanie bez poprawnego tokenu – HTTP 400. |
+| Pułapka na boty (honeypot) | Ukryte pole `website` w formularzu logowania. Wypełnienie = bot; odpowiedź jak przy złym haśle, zdarzenie w dzienniku. |
+| Konto-pułapka (honeytoken) | Konto `administrator` – nikt go nie używa; każda próba logowania wywołuje Canarytoken (alert e-mail). |
+| Klucze AWS (Canarytoken) | Plik-przynęta `decoy/aws-credentials.bak` z kluczami-pułapkami; ich użycie wysyła alert. |
+| Dziennik zdarzeń | Wszystkie powyższe zdarzenia trafiają do tabeli `security_events`; Audytor przegląda je na stronie „Dziennik zdarzeń”. |
+
+### Moduł 2 – konfiguracja (plik `.env`)
+
+1. **reCAPTCHA** – na https://www.google.com/recaptcha/admin utwórz klucz typu *reCAPTCHA v2 → „Nie jestem robotem”*,
+   domena `localhost`. Wpisz `RECAPTCHA_SITE_KEY` i `RECAPTCHA_SECRET_KEY`.
+   Do szybkiego testu można użyć oficjalnych kluczy testowych Google (podane w `.env.example`) –
+   każdy token przechodzi, a widżet pokazuje ostrzeżenie o trybie testowym.
+2. **Konto-pułapka** – na https://canarytokens.org utwórz token *Web bug / URL token* i wpisz jego adres
+   w `CANARY_TRAP_URL`.
+3. **Klucze AWS** – na https://canarytokens.org utwórz token *AWS keys* i zapisz go jako `decoy/aws-credentials.bak`
+   (format pliku `~/.aws/credentials`). Alert wywołasz poleceniem `npm run canary-aws`.
+
+### Moduł 2 – skrypty
+
+| Polecenie | Działanie |
+|---|---|
+| `npm run bot-test` | Symulacja bota (honeypot, konto-pułapka, brute force, credential stuffing, password spraying) i zestawienie, które zabezpieczenia zadziałały. Tylko dla aplikacji na localhost. |
+| `npm run unblock` | Zdejmuje wszystkie blokady logowania (test bota blokuje także localhost). |
+| `npm run canary-aws` | Używa kluczy z pliku-przynęty (AWS STS `GetCallerIdentity`) – wywołuje alert Canarytokens. |
+
+Aby w teście bota pokazać także blokadę konta (bot, który „rozwiązał” CAPTCHA), uruchom serwer z `CAPTCHA_DISABLED=1`
+(działa tylko poza trybem produkcyjnym) i ponownie `npm run bot-test`.
+
 ## Struktura
 
 ```
@@ -94,10 +135,20 @@ src/
   db.js                  schemat bazy, ustawienia
   seed.js                role, uprawnienia, konto ADMIN, 8 użytkowników testowych
   reset-db.js            usunięcie bazy
+  unblock.js             zdjęcie blokad logowania (konta i IP)
+  config.js              konfiguracja z pliku .env
   security/passwords.js  Argon2id, hasło jednorazowe
   security/policy.js     polityka haseł (długość, reguła wariantu 9)
+  security/recaptcha.js  weryfikacja tokenu reCAPTCHA
+  security/loginGuard.js limity prób: blokada konta i adresu IP
+  security/honeytoken.js konto-pułapka → Canarytoken
+  security/events.js     dziennik zdarzeń bezpieczeństwa
   middleware/auth.js     sesja, timeout bezczynności, RBAC (403)
-  routes/                API: auth, users, settings, documents
+  routes/                API: auth, users, settings (+ dziennik, blokady IP), documents
+tools/
+  bot-test.js            skrypt symulujący bota
+  trigger-aws-canary.js  użycie kluczy z pliku-przynęty (alert Canarytokens)
+decoy/                   pliki-przynęty (Canarytokens)
 public/                  strony HTML + assets (CSS, JS, brand.js – konfiguracja marki)
 ```
 
@@ -111,3 +162,6 @@ public/                  strony HTML + assets (CSS, JS, brand.js – konfiguracj
 - `role_permissions` (role_id, permission_id)
 - `settings` (key, value) – min. długość hasła, reguła wariantu 9, ważność hasła w dniach, czas bezczynności sesji
 - `documents` (id, title, content, author_id, created_at, updated_at)
+- moduł 2: kolumna `users.is_honeytoken`; `account_lockouts` (login, failed_count, locked_until);
+  `ip_limits` (ip, failed_count, window_start, blocked_until); `security_events` (id, created_at, type, ip, login, details);
+  w `settings` – limity prób (`max_failed_logins`, `ip_max_failed_logins`)

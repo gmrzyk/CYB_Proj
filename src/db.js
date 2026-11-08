@@ -3,7 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
+// DATA_DIR pozwala uruchomić aplikację na osobnej bazie (np. do testów).
+const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, '..', 'data');
 const DB_PATH = path.join(DATA_DIR, 'app.db');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -63,7 +64,38 @@ CREATE TABLE IF NOT EXISTS documents (
   created_at  INTEGER NOT NULL,
   updated_at  INTEGER NOT NULL
 );
+
+-- Moduł 2: liczniki nieudanych logowań per login (także nieistniejący – brak enumeracji kont)
+CREATE TABLE IF NOT EXISTS account_lockouts (
+  login         TEXT PRIMARY KEY COLLATE NOCASE,
+  failed_count  INTEGER NOT NULL DEFAULT 0,
+  locked_until  INTEGER
+);
+
+-- Moduł 2: liczniki nieudanych logowań per adres IP (ochrona przed password spraying)
+CREATE TABLE IF NOT EXISTS ip_limits (
+  ip            TEXT PRIMARY KEY,
+  failed_count  INTEGER NOT NULL DEFAULT 0,
+  window_start  INTEGER NOT NULL,
+  blocked_until INTEGER
+);
+
+-- Moduł 2: dziennik zdarzeń bezpieczeństwa (przegląda go Audytor)
+CREATE TABLE IF NOT EXISTS security_events (
+  id          INTEGER PRIMARY KEY,
+  created_at  INTEGER NOT NULL,
+  type        TEXT NOT NULL,
+  ip          TEXT,
+  login       TEXT,
+  details     TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_security_events_created ON security_events(created_at);
 `);
+
+// Migracja bazy z modułu 1: kolumna oznaczająca konto-pułapkę (honeytoken).
+if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'is_honeytoken')) {
+  db.exec('ALTER TABLE users ADD COLUMN is_honeytoken INTEGER NOT NULL DEFAULT 0');
+}
 
 // --- Ustawienia (panel administratora) ---
 
@@ -72,6 +104,8 @@ const DEFAULT_SETTINGS = {
   date_rule_enabled: '0',        // wariant 9: reguła „hasło nie może być datą / zawierać roku 1950–2030”
   password_max_age_days: '0',    // 0 = hasło nie wygasa
   session_timeout_minutes: '15', // czas bezczynności sesji
+  max_failed_logins: '5',        // moduł 2: po tylu błędnych próbach konto blokowane na 15 min
+  ip_max_failed_logins: '20',    // moduł 2: limit nieudanych prób z jednego IP (w oknie 15 min)
 };
 
 const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
@@ -85,16 +119,20 @@ function getSettings() {
     dateRuleEnabled: s.date_rule_enabled === '1',
     passwordMaxAgeDays: Number(s.password_max_age_days),
     sessionTimeoutMinutes: Number(s.session_timeout_minutes),
+    maxFailedLogins: Number(s.max_failed_logins),
+    ipMaxFailedLogins: Number(s.ip_max_failed_logins),
   };
 }
 
-function saveSettings({ minPasswordLength, dateRuleEnabled, passwordMaxAgeDays, sessionTimeoutMinutes }) {
+function saveSettings(s) {
   const upd = db.prepare('UPDATE settings SET value = ? WHERE key = ?');
   transaction(() => {
-    upd.run(String(minPasswordLength), 'min_password_length');
-    upd.run(dateRuleEnabled ? '1' : '0', 'date_rule_enabled');
-    upd.run(String(passwordMaxAgeDays), 'password_max_age_days');
-    upd.run(String(sessionTimeoutMinutes), 'session_timeout_minutes');
+    upd.run(String(s.minPasswordLength), 'min_password_length');
+    upd.run(s.dateRuleEnabled ? '1' : '0', 'date_rule_enabled');
+    upd.run(String(s.passwordMaxAgeDays), 'password_max_age_days');
+    upd.run(String(s.sessionTimeoutMinutes), 'session_timeout_minutes');
+    upd.run(String(s.maxFailedLogins), 'max_failed_logins');
+    upd.run(String(s.ipMaxFailedLogins), 'ip_max_failed_logins');
   });
 }
 
