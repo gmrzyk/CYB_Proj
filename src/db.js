@@ -159,4 +159,4 @@ function getUserPermissions(roleId) {
     .map((r) => r.name);
 }
 
-module.exports = { db, DB_PATH, getSettings, saveSettings, transaction, getUserPermissions };
+module.exports = { db, DB_PATH, DATA_DIR, getSettings, saveSettings, transaction, getUserPermissions };

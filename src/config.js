@@ -3,10 +3,23 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const crypto = require('node:crypto');
+
 const ENV_FILE = path.join(__dirname, '..', '.env');
 if (fs.existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
 
 const env = process.env;
+
+// Sekret, którego brak w .env: generujemy losowy i dopisujemy do pliku konfiguracyjnego,
+// żeby był stały między restartami (klucz HMAC dziennika musi być zawsze ten sam).
+function ensureSecret(name) {
+  if (env[name]) return env[name];
+  const value = crypto.randomBytes(32).toString('hex');
+  fs.appendFileSync(ENV_FILE, `\n# Wygenerowano automatycznie ${new Date().toISOString()}\n${name}=${value}\n`);
+  env[name] = value;
+  console.warn(`[config] Brak ${name} w .env – wygenerowano nowy klucz i zapisano w pliku .env.`);
+  return value;
+}
 
 const config = {
   port: Number(env.PORT) || 3000,
@@ -29,6 +42,12 @@ const config = {
 
   // Czas blokady konta / adresu IP – wymaganie modułu 2: 15 minut.
   lockoutMs: 15 * 60 * 1000,
+
+  // Moduł 3 (wariant 9): tajny klucz HMAC-SHA256 do podpisywania wpisów dziennika.
+  logHmacKey: ensureSecret('LOG_HMAC_KEY'),
+
+  // Moduł 3 (zadanie dodatkowe): sekret w adresie webhooka, na który Canarytokens wysyła alerty.
+  canaryWebhookSecret: ensureSecret('CANARY_WEBHOOK_SECRET'),
 };
 
 module.exports = config;

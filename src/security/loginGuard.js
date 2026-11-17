@@ -34,7 +34,7 @@ function registerAccountFailure(login, ip) {
       `INSERT INTO account_lockouts (login, failed_count, locked_until) VALUES (?, 0, ?)
        ON CONFLICT(login) DO UPDATE SET failed_count = 0, locked_until = excluded.locked_until`
     ).run(key, until);
-    logEvent('account_locked', { ip, login: key, details: `${count} nieudanych prób, blokada do ${new Date(until).toLocaleTimeString('pl-PL')}` });
+    logEvent('account_locked', { ip, login: key, details: `${count} nieudanych prób, blokada do ${new Date(until).toISOString().slice(11, 19)} UTC` });
     return until;
   }
   db.prepare(
@@ -66,7 +66,7 @@ function registerIpFailure(ip) {
   let blockedUntil = null;
   if (count >= ipMaxFailedLogins) {
     blockedUntil = now + LOCK_MS;
-    logEvent('ip_blocked', { ip, details: `${count} nieudanych prób w 15 min, blokada do ${new Date(blockedUntil).toLocaleTimeString('pl-PL')}` });
+    logEvent('ip_blocked', { ip, details: `${count} nieudanych prób w 15 min, blokada do ${new Date(blockedUntil).toISOString().slice(11, 19)} UTC` });
   }
   db.prepare(
     `INSERT INTO ip_limits (ip, failed_count, window_start, blocked_until) VALUES (?, ?, ?, ?)

@@ -17,17 +17,28 @@
     <div class="page-head"><div>
       <p class="crumbs"><span data-brand="name"></span><span>Dziennik zdarzeń</span></p>
       <h1>Dziennik zdarzeń</h1>
-      <p class="lead">Zdarzenia bezpieczeństwa: logowania, blokady, CAPTCHA, pułapki na boty i honeytokeny. Tylko do odczytu.</p>
-    </div></div>
+      <p class="lead">Zdarzenia bezpieczeństwa zapisywane w pliku CSV, każdy wpis podpisany HMAC-SHA256. Czas w UTC. Wpisów nie można edytować ani usuwać.</p>
+    </div><span id="readonlyBadge" class="badge-ro" hidden></span></div>
 
-    <form id="filter" class="actions" style="margin-bottom: 16px; align-items: flex-end">
-      <label style="margin: 0; min-width: 260px">Typ zdarzenia <select name="type" id="typeSelect"><option value="">Wszystkie</option></select></label>
-      <button type="button" class="ghost" id="refresh">Odśwież</button>
+    <form id="filter" class="panel log-filters">
+      <label>Użytkownik <input name="user" placeholder="np. czytelnik1" autocomplete="off"></label>
+      <label>Od (UTC) <input name="from" type="date"></label>
+      <label>Do (UTC) <input name="to" type="date"></label>
+      <label>Typ zdarzenia <select name="type" id="typeSelect"><option value="">Wszystkie</option></select></label>
+      <div class="actions">
+        <button type="submit" class="primary">Filtruj</button>
+        <button type="button" class="ghost" id="clearFilters">Wyczyść</button>
+        <button type="button" class="ghost" id="exportBtn">Eksport do CSV</button>
+        <button type="button" id="verifyBtn" hidden>Weryfikuj integralność</button>
+      </div>
     </form>
 
+    <div id="verifyResult" hidden></div>
+
+    <p class="muted-note" id="count"></p>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Czas</th><th>Zdarzenie</th><th>Login</th><th>Adres IP</th><th>Szczegóły</th></tr></thead>
+        <thead><tr><th>#</th><th>Czas (UTC)</th><th>Użytkownik</th><th>Adres IP</th><th>Akcja</th><th>Opis</th><th>Wynik</th></tr></thead>
         <tbody id="events"></tbody>
       </table>
     </div>
@@ -37,32 +48,72 @@
   <script>
     // Zdarzenia oznaczające atak lub incydent – wyróżnione kolorem.
     const SEVERITY = {
-      honeytoken: 'bad', honeypot: 'bad', account_locked: 'bad', ip_blocked: 'bad',
-      account_locked_attempt: 'warn', ip_blocked_attempt: 'warn', captcha_failed: 'warn', login_failed: 'warn',
-      login_success: 'ok', password_changed: 'ok',
+      alert: 'bad', canary_webhook: 'bad', honeytoken: 'bad', honeypot: 'bad', account_locked: 'bad', ip_blocked: 'bad',
+      access_denied: 'warn', account_locked_attempt: 'warn', ip_blocked_attempt: 'warn', captcha_failed: 'warn',
+      login_failed: 'warn', password_change_failed: 'warn', admin_action_failed: 'warn', settings_changed: 'warn',
     };
     let typesLoaded = false;
+    const form = document.getElementById('filter');
+
+    const query = () => new URLSearchParams(
+      [...new FormData(form)].filter(([, v]) => v !== '')
+    ).toString();
+
+    const fmtUtc = (iso) => iso.replace('T', ' ').replace(/\.\d+Z$/, '');
 
     async function loadEvents() {
-      const type = document.getElementById('typeSelect').value;
-      const { data } = await api('GET', `/api/events${type ? `?type=${encodeURIComponent(type)}` : ''}`);
+      const q = query();
+      const { data } = await api('GET', `/api/events${q ? `?${q}` : ''}`);
       if (!typesLoaded) {
         document.getElementById('typeSelect').innerHTML += Object.entries(data.types)
           .map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
+        document.getElementById('verifyBtn').hidden = !data.canVerify;
+        const badge = document.getElementById('readonlyBadge');
+        badge.hidden = data.canVerify;
+        badge.innerHTML = `${icon('lock')}Odczyt i eksport`;
         typesLoaded = true;
       }
+      document.getElementById('count').textContent = `Wyświetlono ${data.events.length} wpisów (najnowsze na górze).`;
       document.getElementById('events').innerHTML = data.events.length
         ? data.events.map((e) => `<tr>
-            <td class="mono muted">${fmtDate(e.createdAt)}</td>
-            <td><span class="tag ${SEVERITY[e.type] || ''}">${esc(e.label)}</span></td>
-            <td class="mono">${esc(e.login || '–')}</td>
+            <td class="mono muted">${e.seq}</td>
+            <td class="mono muted">${esc(fmtUtc(e.timestamp))}</td>
+            <td class="mono">${esc(e.user || '–')}</td>
             <td class="mono muted">${esc(e.ip || '–')}</td>
-            <td>${esc(e.details || '')}</td></tr>`).join('')
-        : '<tr><td colspan="5" class="empty">Brak zdarzeń.</td></tr>';
+            <td><span class="tag ${SEVERITY[e.action] || ''}" title="${esc(e.action)}">${esc(e.label)}</span></td>
+            <td>${esc(e.description)}</td>
+            <td><span class="tag ${e.result === 'sukces' ? 'ok' : 'bad'}">${esc(e.result)}</span></td></tr>`).join('')
+        : '<tr><td colspan="7" class="empty">Brak zdarzeń spełniających kryteria.</td></tr>';
     }
 
-    document.getElementById('typeSelect').onchange = loadEvents;
-    document.getElementById('refresh').onclick = loadEvents;
+    form.onsubmit = (e) => { e.preventDefault(); loadEvents(); };
+    document.getElementById('clearFilters').onclick = () => { form.reset(); loadEvents(); };
+
+    // Eksport z bieżącymi filtrami – plik pobiera przeglądarka (serwer rejestruje operację).
+    document.getElementById('exportBtn').onclick = () => {
+      const q = query();
+      location.href = `/api/events/export${q ? `?${q}` : ''}`;
+      setTimeout(loadEvents, 800);
+    };
+
+    document.getElementById('verifyBtn').onclick = async () => {
+      const { data: r } = await api('POST', '/api/events/verify');
+      const box = document.getElementById('verifyResult');
+      box.hidden = false;
+      if (r.intact) {
+        box.className = 'success';
+        box.innerHTML = `<b>Dziennik nienaruszony.</b> Sprawdzono ${r.total} wpisów – wszystkie podpisy HMAC poprawne, numeracja ciągła.`;
+      } else {
+        box.className = 'error';
+        const items = [
+          ...r.invalid.map((i) => `<li>${i.seq ? `wpis #${i.seq}` : `linia ${i.line ?? '?'}`}${i.line ? ` (linia ${i.line} pliku)` : ''}: ${esc(i.reason)}</li>`),
+          ...r.missing.map((m) => `<li>wpisy #${m.from}${m.to !== m.from ? `–#${m.to}` : ''}: ${esc(m.reason)}</li>`),
+        ].join('');
+        box.innerHTML = `<b>Wykryto ingerencję w dziennik!</b> Sprawdzono ${r.total} wpisów.<ul>${items}</ul>`;
+      }
+      loadEvents();
+    };
+
     initPage().then(loadEvents);
   </script>
 </body>

@@ -2,6 +2,7 @@
 // Wszystkie sprawdzenia wykonywane są po stronie serwera.
 const path = require('node:path');
 const { db, getSettings, getUserPermissions } = require('../db');
+const { logEvent } = require('../security/events');
 
 const PAGE_403 = path.join(__dirname, '..', '..', 'public', '403.html');
 
@@ -15,6 +16,8 @@ function loadUser(req, res, next) {
   const { sessionTimeoutMinutes } = getSettings();
   const now = Date.now();
   if (now - sess.lastActivity > sessionTimeoutMinutes * 60 * 1000) {
+    const login = db.prepare('SELECT login FROM users WHERE id = ?').get(sess.userId)?.login;
+    logEvent('session_expired', { user: login, ip: req.ip, details: `brak aktywności przez ponad ${sessionTimeoutMinutes} min` });
     // regenerate = zniszczenie starej sesji w magazynie + nowa, pusta sesja dla tego żądania
     return sess.regenerate(() => {
       req.sessionExpired = true;
@@ -65,7 +68,8 @@ function requirePasswordChanged(req, res, next) {
   return res.redirect('/change-password');
 }
 
-function forbidden(req, res) {
+function forbidden(req, res, permission) {
+  logEvent('access_denied', { user: req.user?.login, ip: req.ip, details: `${req.method} ${req.originalUrl} – brak uprawnienia ${permission}` });
   if (isApi(req)) return res.status(403).json({ error: 'Brak uprawnień (403 Forbidden).' });
   return res.status(403).sendFile(PAGE_403);
 }
@@ -73,7 +77,7 @@ function forbidden(req, res) {
 function requirePermission(permission) {
   return (req, res, next) => {
     if (req.user && req.user.permissions.includes(permission)) return next();
-    return forbidden(req, res);
+    return forbidden(req, res, permission);
   };
 }
 

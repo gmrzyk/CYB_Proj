@@ -1,22 +1,21 @@
 #!/usr/bin/env node
 // Skrypt symulujący bota atakującego logowanie WŁASNEJ aplikacji (moduł 2).
 // Uruchamia kolejne scenariusze ataku i sprawdza, które zabezpieczenia zadziałały
-// (na podstawie odpowiedzi HTTP oraz dziennika zdarzeń w bazie).
+// (na podstawie odpowiedzi HTTP oraz dziennika zdarzeń – plik CSV z modułu 3).
 //
 // Użycie:  npm run bot-test                     (aplikacja na http://localhost:3000)
-//          node tools/bot-test.js --url http://localhost:3000 --db data/app.db
+//          node tools/bot-test.js --url http://localhost:3000 --log data/security-log.csv
 //
 // Testy wolno wykonywać wyłącznie na własnej aplikacji.
 
 const path = require('node:path');
 const fs = require('node:fs');
-const { DatabaseSync } = require('node:sqlite');
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]]] : acc), [])
 );
 const BASE = (args.url || 'http://localhost:3000').replace(/\/$/, '');
-const DB_FILE = path.resolve(args.db || path.join(process.env.DATA_DIR || path.join(__dirname, '..', 'data'), 'app.db'));
+const LOG_FILE = path.resolve(args.log || path.join(process.env.DATA_DIR || path.join(__dirname, '..', 'data'), 'security-log.csv'));
 
 if (!/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(BASE)) {
   console.error('Skrypt atakuje wyłącznie aplikację uruchomioną lokalnie (localhost).');
@@ -26,14 +25,21 @@ if (!/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(BASE)) {
 const USER_AGENT = 'Mozilla/5.0 (compatible; BotTest/1.0; +cyber-modul2)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// --- dziennik zdarzeń (tylko odczyt) ---
-let db = null;
-try {
-  if (fs.existsSync(DB_FILE)) db = new DatabaseSync(DB_FILE, { readOnly: true });
-} catch { db = null; }
-const lastEventId = () => (db ? db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM security_events').get().id : 0);
-const eventsSince = (id) =>
-  db ? db.prepare('SELECT type, COUNT(*) AS n FROM security_events WHERE id > ? GROUP BY type').all(id) : [];
+// --- dziennik zdarzeń (tylko odczyt pliku CSV) ---
+const db = fs.existsSync(LOG_FILE); // czy dziennik jest dostępny
+function readLog() {
+  if (!db) return [];
+  // kolumny: seq,timestamp_utc,user,ip,action,... – seq i action nie zawierają przecinków ani cudzysłowów
+  return fs.readFileSync(LOG_FILE, 'utf8').split(String.fromCharCode(10)).slice(1)
+    .map((l) => l.trim()).filter(Boolean)
+    .map((l) => { const c = l.split(','); return { seq: Number(c[0]), action: c[4] }; });
+}
+const lastEventId = () => readLog().reduce((m, e) => Math.max(m, e.seq || 0), 0);
+const eventsSince = (id) => {
+  const counts = {};
+  for (const e of readLog()) if (e.seq > id) counts[e.action] = (counts[e.action] || 0) + 1;
+  return Object.entries(counts).map(([type, n]) => ({ type, n }));
+};
 
 // --- HTTP ---
 async function attempt(login, password, extra = {}) {
@@ -104,7 +110,7 @@ async function main() {
   console.log('='.repeat(78));
   console.log(`TEST BOTA – cel: ${BASE}`);
   console.log(`Tryb CAPTCHA na serwerze: ${cfg.captchaDisabled ? 'WYŁĄCZONA (symulacja bota rozwiązującego CAPTCHA)' : 'włączona (bot nie ma tokenu)'}`);
-  console.log(`Dziennik zdarzeń: ${db ? DB_FILE : 'niedostępny – zestawienie tylko z odpowiedzi HTTP'}`);
+  console.log(`Dziennik zdarzeń: ${db ? LOG_FILE : 'niedostępny – zestawienie tylko z odpowiedzi HTTP'}`);
   console.log('='.repeat(78));
 
   const triggered = new Set();

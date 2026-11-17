@@ -125,6 +125,7 @@ router.post('/login', async (req, res) => {
 });
 
 router.post('/logout', (req, res) => {
+  if (req.user) logEvent('logout', { user: req.user.login, ip: req.ip, details: 'wylogowanie ręczne' });
   req.session.destroy(() => {
     res.clearCookie('sid');
     res.json({ ok: true });
@@ -144,16 +145,19 @@ router.get('/me', requireAuth, (req, res) => {
 
 router.post('/change-password', requireAuth, async (req, res) => {
   const { oldPassword, newPassword, confirmPassword } = req.body ?? {};
+  // Każda nieudana zmiana hasła trafia do dziennika – z powodem, ale nigdy z treścią hasła.
+  const fail = (errors, reason, extra = {}) => {
+    logEvent('password_change_failed', { user: req.user.login, ip: req.ip, details: reason });
+    return res.status(400).json({ errors, ...extra });
+  };
+
   if (typeof newPassword !== 'string' || typeof confirmPassword !== 'string') {
-    return res.status(400).json({ errors: ['Podaj nowe hasło dwukrotnie.'] });
+    return fail(['Podaj nowe hasło dwukrotnie.'], 'brak nowego hasła');
   }
 
   // reCAPTCHA – formularz bez poprawnego tokenu jest odrzucany, zanim sprawdzimy cokolwiek innego.
   const captcha = await verifyRecaptcha(req.body?.captchaToken, req.ip);
-  if (!captcha.ok) {
-    logEvent('captcha_failed', { ip: req.ip, login: req.user.login, details: `zmiana hasła: ${captcha.reason}` });
-    return res.status(400).json({ errors: [CAPTCHA_ERROR], captcha: true });
-  }
+  if (!captcha.ok) return fail([CAPTCHA_ERROR], `odrzucona reCAPTCHA (${captcha.reason})`, { captcha: true });
 
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   const forced = !!req.session.mustChangePassword;
@@ -162,22 +166,21 @@ router.post('/change-password', requireAuth, async (req, res) => {
   // wygasłe hasło) użytkownik dopiero co uwierzytelnił się tym hasłem.
   if (!forced) {
     if (typeof oldPassword !== 'string' || !(await verifyPassword(user.password_hash, oldPassword))) {
-      return res.status(400).json({ errors: ['Stare hasło jest niepoprawne.'] });
+      return fail(['Stare hasło jest niepoprawne.'], 'niepoprawne stare hasło');
     }
   }
 
-  if (newPassword !== confirmPassword) {
-    return res.status(400).json({ errors: ['Nowe hasła nie są identyczne.'] });
-  }
+  if (newPassword !== confirmPassword) return fail(['Nowe hasła nie są identyczne.'], 'hasła niezgodne');
 
   const errors = validatePassword(newPassword, getSettings());
-  if (errors.length) return res.status(400).json({ errors });
+  // „(znaleziono: 1999)” to fragment wpisanego hasła – nie trafia do dziennika.
+  if (errors.length) return fail(errors, `niezgodne z polityką: ${errors.map((m) => m.replace(/\s*\(znaleziono:[^)]*\)/, '')).join(' ')}`);
 
   // Nowe hasło musi różnić się od aktualnego i od wszystkich poprzednich.
   const previous = db.prepare('SELECT password_hash FROM password_history WHERE user_id = ?').all(user.id);
   for (const hash of [user.password_hash, ...previous.map((p) => p.password_hash)]) {
     if (await verifyPassword(hash, newPassword)) {
-      return res.status(400).json({ errors: ['Nowe hasło musi różnić się od poprzednich haseł.'] });
+      return fail(['Nowe hasło musi różnić się od poprzednich haseł.'], 'hasło użyte wcześniej');
     }
   }
 

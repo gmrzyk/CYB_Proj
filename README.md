@@ -2,6 +2,7 @@
 
 - **Moduł 1** – identyfikacja, uwierzytelnianie i autoryzacja
 - **Moduł 2** – zabezpieczenia przed botami, ruchem automatycznym i wyciekiem danych
+- **Moduł 3** – monitorowanie i rejestrowanie zdarzeń bezpieczeństwa
 
 Aplikacja webowa: Node.js + Express (backend), HTML/CSS/JavaScript (frontend), SQLite (wbudowany `node:sqlite`).
 
@@ -73,7 +74,8 @@ np. `redaktor1` / `redaktor1-haslo-testowe`. Hasła wyłącznie do testów.
 | `settings.manage` – zmiana ustawień bezpieczeństwa | ✔ | | | |
 | `documents.read` – odczyt dokumentów | ✔ | ✔ | ✔ | ✔ |
 | `documents.write` – tworzenie, edycja, usuwanie dokumentów | | | ✔ | |
-| `events.view` – dziennik zdarzeń bezpieczeństwa (moduł 2) | ✔ | ✔ | | |
+| `events.view` – podgląd i eksport dziennika zdarzeń | ✔ | ✔ | | |
+| `events.verify` – weryfikacja integralności dziennika (moduł 3) | ✔ | | | |
 
 Podgląd własnego konta (strona „Moje konto”), zmiana własnego hasła i wylogowanie – każdy zalogowany użytkownik.
 Audytor ma dostęp wyłącznie do odczytu. Rola Administrator jest zarezerwowana dla stałego konta ADMIN
@@ -127,6 +129,43 @@ Audytor ma dostęp wyłącznie do odczytu. Rola Administrator jest zarezerwowana
 Aby w teście bota pokazać także blokadę konta (bot, który „rozwiązał” CAPTCHA), uruchom serwer z `CAPTCHA_DISABLED=1`
 (działa tylko poza trybem produkcyjnym) i ponownie `npm run bot-test`.
 
+## Moduł 3 – dziennik zdarzeń (wariant 9)
+
+| Element | Realizacja |
+|---|---|
+| Format | plik CSV `data/security-log.csv`: `seq, timestamp_utc, user, ip, action, description, result, hmac` (czas w UTC) |
+| Integralność | HMAC-SHA256 każdego wpisu z kluczem `LOG_HMAC_KEY` z pliku `.env` (kolumna `hmac`); numer `seq` objęty podpisem, numer ostatniego wpisu zapisany w bazie – wykrywane są zmiany, usunięcia (luki) i obcięcie końca pliku |
+| Ochrona | tylko dopisywanie; brak jakiejkolwiek operacji edycji/usuwania wpisów i brak opcji wyłączenia rejestrowania; eksport i weryfikacja też trafiają do dziennika |
+| Log injection | usuwanie znaków nowej linii i sterujących, apostrof przed `= + - @` (formuły w arkuszu), limit długości pól |
+| Przeglądarka logów | strona „Dziennik zdarzeń” – filtry: użytkownik, zakres dat (UTC), typ; eksport do CSV; weryfikacja integralności (tylko Administrator) |
+| Alert 1 | ≥ 5 nieudanych logowań na jedno konto w ciągu 5 min |
+| Alert 2 (wariant 9) | zmiana ustawień osłabiająca ochronę (krótsze hasła, wyłączona reguła wariantu, dłuższa sesja, wyższe limity prób, start z `CAPTCHA_DISABLED=1`) |
+| Kanał alertu (wariant 9) | osobny plik `data/alerts.csv` + wpis `alert` w dzienniku |
+| Zadanie dodatkowe | webhook Canarytokens → `POST /api/webhooks/canarytokens/<CANARY_WEBHOOK_SECRET>` → wpis w dzienniku + alert |
+
+Rejestrowane zdarzenia: start aplikacji, logowanie (udane/nieudane), wylogowanie (ręczne i po bezczynności), blokady konta i IP,
+odrzucona CAPTCHA, honeypot, konto-pułapka, zmiana hasła (udana/nieudana), odmowy dostępu (403), tworzenie / edycja / zmiana roli /
+blokowanie / odblokowanie / usuwanie użytkowników, reset hasła, zdjęcie blokady, zmiany ustawień, odrzucone operacje administracyjne,
+eksport i weryfikacja dziennika, alerty. W dzienniku nigdy nie są zapisywane hasła (także błędne), tokeny ani klucze.
+
+Pierwsze uruchomienie po aktualizacji przenosi zdarzenia z modułu 2 (tabela `security_events`) do pliku CSV.
+
+**Demonstracja integralności:** otwórz `data/security-log.csv` w Notatniku, zmień opis dowolnego wpisu albo usuń
+całą linię, zapisz – „Weryfikuj integralność” wskaże numery zmienionych i usuniętych wpisów.
+
+### Webhook Canarytokens (zadanie dodatkowe)
+
+Canarytokens musi mieć dostęp do aplikacji z internetu – służy do tego darmowy tunel Cloudflare (bez konta):
+
+```bash
+winget install --id Cloudflare.cloudflared
+cloudflared tunnel --url http://localhost:3000
+```
+
+Tunel wypisze adres `https://<losowa-nazwa>.trycloudflare.com`. Przy tworzeniu Canarytokena podaj jako *webhook*:
+`https://<losowa-nazwa>.trycloudflare.com/api/webhooks/canarytokens/<CANARY_WEBHOOK_SECRET z .env>`.
+Adres tunelu zmienia się przy każdym uruchomieniu `cloudflared`.
+
 ## Struktura
 
 ```
@@ -142,7 +181,10 @@ src/
   security/recaptcha.js  weryfikacja tokenu reCAPTCHA
   security/loginGuard.js limity prób: blokada konta i adresu IP
   security/honeytoken.js konto-pułapka → Canarytoken
-  security/events.js     dziennik zdarzeń bezpieczeństwa
+  security/events.js     rejestrowanie zdarzeń (typy, wynik) – moduł 3
+  security/auditLog.js   dziennik CSV + HMAC-SHA256, filtrowanie, eksport, weryfikacja
+  security/alerts.js     reguły detekcji, plik alertów
+  routes/webhooks.js     webhook Canarytokens
   middleware/auth.js     sesja, timeout bezczynności, RBAC (403)
   routes/                API: auth, users, settings (+ dziennik, blokady IP), documents
 tools/

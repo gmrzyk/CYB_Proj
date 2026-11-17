@@ -11,13 +11,14 @@ const PERMISSIONS = {
   'settings.manage': 'Zmiana ustawień bezpieczeństwa (polityka haseł, sesja)',
   'documents.read': 'Odczyt dokumentów',
   'documents.write': 'Tworzenie, edycja i usuwanie dokumentów',
-  'events.view': 'Podgląd dziennika zdarzeń bezpieczeństwa',
+  'events.view': 'Podgląd i eksport dziennika zdarzeń bezpieczeństwa',
+  'events.verify': 'Weryfikacja integralności dziennika zdarzeń',
 };
 
 // Macierz uprawnień – zasada najmniejszych uprawnień.
 // Audytor: wyłącznie odczyt (w tym dziennik zdarzeń).
 const ROLE_PERMISSIONS = {
-  Administrator: ['users.view', 'users.manage', 'settings.view', 'settings.manage', 'documents.read', 'events.view'],
+  Administrator: ['users.view', 'users.manage', 'settings.view', 'settings.manage', 'documents.read', 'events.view', 'events.verify'],
   Audytor: ['users.view', 'settings.view', 'documents.read', 'events.view'],
   Redaktor: ['documents.read', 'documents.write'],
   Czytelnik: ['documents.read'],

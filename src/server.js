@@ -7,6 +7,8 @@ const config = require('./config');
 require('./db');
 const { seedIfEmpty, ensureModule2Data } = require('./seed');
 const { loadUser, requireAuth, protect } = require('./middleware/auth');
+const { logEvent } = require('./security/events');
+const { raiseAlert } = require('./security/alerts'); // rejestruje reguły detekcji
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
@@ -39,6 +41,7 @@ app.use('/api', require('./routes/auth'));
 app.use('/api', require('./routes/users'));
 app.use('/api', require('./routes/settings'));
 app.use('/api', require('./routes/documents'));
+app.use('/api', require('./routes/webhooks'));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Nie znaleziono.' }));
 
 // --- Strony (dostęp sprawdzany po stronie serwera) ---
@@ -77,5 +80,10 @@ seedIfEmpty()
     app.listen(config.port, () => {
       console.log(`Aplikacja działa: http://localhost:${config.port}`);
       startupWarnings();
+      logEvent('system_start', { details: `port ${config.port}${config.captchaDisabled ? ', CAPTCHA WYŁĄCZONA' : ''}` });
+      // Reguła wariantu 9: uruchomienie z wyłączoną CAPTCHA to osłabienie ochrony.
+      if (config.captchaDisabled) {
+        raiseAlert('oslabienie-ustawien-ochrony', 'wysoki', { description: 'Aplikację uruchomiono z wyłączoną CAPTCHA (CAPTCHA_DISABLED=1)' });
+      }
     });
   });

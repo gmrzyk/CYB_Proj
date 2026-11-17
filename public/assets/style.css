@@ -747,3 +747,14 @@ main.center { display: grid; place-items: center; min-height: 100vh; padding: 24
 .hp-field { position: absolute !important; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
 .captcha-box { margin: 4px 0 16px; min-height: 78px; }
 .captcha-box p { margin: 0; }
+
+/* ---------- Moduł 3: dziennik zdarzeń ---------- */
+
+.log-filters { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1.6fr; gap: 0 16px; align-items: end; margin-bottom: 16px; }
+.log-filters .actions { grid-column: 1 / -1; margin-top: 4px; }
+#verifyResult { margin: 0 0 16px; padding: 12px 16px; border-radius: var(--radius-sm); font-size: 14px; border: 1px solid transparent; }
+#verifyResult.error { background: var(--bad-soft); border-color: color-mix(in oklch, var(--bad) 20%, transparent); }
+#verifyResult.success { background: var(--ok-soft); border-color: color-mix(in oklch, var(--ok) 20%, transparent); }
+#verifyResult ul { margin: 8px 0 0; padding-left: 20px; }
+.muted-note { font-size: 13px; color: var(--text-3); margin: 0 0 8px; }
+@media (max-width: 760px) { .log-filters { grid-template-columns: 1fr; } }
